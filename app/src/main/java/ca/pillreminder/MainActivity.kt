@@ -123,12 +123,44 @@ private fun GothicBackground() {
         drawPath(face,Color(0xFF8D8178).copy(alpha=.50f))
         drawCircle(Color(0xFFFF2C24).copy(alpha=.9f),3.dp.toPx(),Offset(w*.245f,h*.735f))
         drawCircle(Color(0xFFFF2C24).copy(alpha=.9f),3.dp.toPx(),Offset(w*.325f,h*.735f))
-        // Ravens in flight.
-        for(i in 0..1) {
-            val x=w*(.27f+i*.25f); val y=h*(.29f+i*.07f)
-            val bird=Path().apply { moveTo(x-w*.045f,y); quadraticTo(x-w*.02f,y-w*.035f,x,y); quadraticTo(x+w*.02f,y-w*.035f,x+w*.045f,y); quadraticTo(x+w*.01f,y-w*.012f,x,y+w*.008f); quadraticTo(x-w*.01f,y-w*.012f,x-w*.045f,y) }
-            drawPath(bird,Color(0xFF020305))
+        // Crows: compact bodies, heavy beaks and distinct fan-shaped tails.
+        fun crow(x: Float, y: Float, scale: Float, facingRight: Boolean) {
+            val direction = if (facingRight) 1f else -1f
+            val body = Path().apply {
+                moveTo(x - scale*.34f, y)
+                quadraticTo(x - scale*.20f, y - scale*.27f, x + scale*.12f, y - scale*.16f)
+                quadraticTo(x + scale*.36f, y - scale*.04f, x + scale*.30f, y + scale*.13f)
+                quadraticTo(x + scale*.04f, y + scale*.22f, x - scale*.20f, y + scale*.10f)
+                close()
+            }
+            drawPath(body, Color(0xFF030407))
+            val wing = Path().apply {
+                moveTo(x-scale*.22f,y-scale*.04f)
+                cubicTo(x-scale*.18f,y-scale*.42f,x+scale*.18f,y-scale*.40f,x+scale*.23f,y-scale*.04f)
+                cubicTo(x+scale*.04f,y-scale*.16f,x-scale*.02f,y-scale*.13f,x-scale*.22f,y-scale*.04f)
+                close()
+            }
+            drawPath(wing,Color(0xFF11151B))
+            drawLine(Color(0xFF282A30),Offset(x-scale*.14f,y-scale*.06f),Offset(x+scale*.17f,y-scale*.10f),1.2.dp.toPx())
+            drawCircle(Color(0xFFB51E1E),1.3.dp.toPx(),Offset(x+direction*scale*.25f,y-scale*.10f))
+            val beak=Path().apply {
+                moveTo(x+direction*scale*.25f,y-scale*.10f)
+                lineTo(x+direction*scale*.48f,y-scale*.04f)
+                lineTo(x+direction*scale*.25f,y+scale*.01f)
+                close()
+            }
+            drawPath(beak,Color(0xFF07080B))
+            val tail=Path().apply {
+                moveTo(x-scale*.31f,y+scale*.02f)
+                lineTo(x-scale*.57f,y+scale*.12f)
+                lineTo(x-scale*.35f,y+scale*.14f)
+                close()
+            }
+            drawPath(tail,Color(0xFF050609))
         }
+        crow(w*.34f,h*.30f,w*.11f,true)
+        crow(w*.68f,h*.25f,w*.14f,false)
+        crow(w*.53f,h*.62f,w*.085f,true)
         // Ember field and lower flame glow.
         val sparks=listOf(.07f to .55f,.19f to .62f,.43f to .48f,.61f to .78f,.83f to .58f,.94f to .73f,.54f to .88f,.30f to .91f)
         sparks.forEach { (x,y)-> drawCircle(Color(0xFFFF4B24).copy(alpha=.75f),2.dp.toPx(),Offset(w*x,h*y)) }
