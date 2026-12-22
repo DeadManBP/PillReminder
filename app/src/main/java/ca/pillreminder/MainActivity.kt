@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -69,10 +70,10 @@ private val PillColors = darkColorScheme(
 
 private val PillTypography = Typography().let { base ->
     base.copy(
-        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.Serif),
-        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Serif),
-        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Serif),
-        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Serif)
+        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily(Font(R.font.gothic_display))),
+        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily(Font(R.font.gothic_display))),
+        titleLarge = base.titleLarge.copy(fontFamily = FontFamily(Font(R.font.gothic_display))),
+        titleMedium = base.titleMedium.copy(fontFamily = FontFamily(Font(R.font.gothic_display)))
     )
 }
 
@@ -81,54 +82,57 @@ private fun GothicBackground() {
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF10131A), Color(0xFF09090D), Color(0xFF170908), Color(0xFF050506))
-            )
-        )
-        // Moonlit haze and distant crimson glow.
-        drawCircle(Color(0xFF9BA8B8).copy(alpha = 0.10f), radius = w * 0.31f, center = Offset(w * 0.76f, h * 0.18f))
-        drawCircle(Color(0xFFB7C5D2).copy(alpha = 0.16f), radius = w * 0.20f, center = Offset(w * 0.76f, h * 0.18f))
-        drawCircle(Color(0xFF8D171B).copy(alpha = 0.18f), radius = w * 0.42f, center = Offset(w * 0.02f, h * 0.82f))
-        // Distant graveyard silhouettes.
-        for (i in 0..6) {
-            val x = w * (0.08f + i * 0.145f)
-            val top = h * (0.61f + (i % 3) * 0.035f)
-            val width = w * 0.055f
-            val tomb = Path().apply {
-                moveTo(x - width, h * 0.91f); lineTo(x - width, top + width * 0.55f)
-                quadraticTo(x, top - width * 0.65f, x + width, top + width * 0.55f)
-                lineTo(x + width, h * 0.91f); close()
-            }
-            drawPath(tomb, Color(0xFF08090C).copy(alpha = 0.78f))
-            drawLine(Color(0xFF6B2023).copy(alpha = 0.22f), Offset(x, top + width * 0.35f), Offset(x, top + width * 1.65f), strokeWidth = 2.dp.toPx())
+        drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF111722), Color(0xFF080A10), Color(0xFF16090B), Color(0xFF050506))))
+        // Moon and layered storm haze.
+        val moon = Offset(w * .72f, h * .19f)
+        drawCircle(Color(0xFFBAC7D5).copy(alpha=.10f), w*.34f, moon)
+        drawCircle(Color(0xFFBBC7D2).copy(alpha=.23f), w*.245f, moon)
+        drawCircle(Color(0xFFD8DDE1).copy(alpha=.18f), w*.205f, moon)
+        for(i in 0..8) {
+            val x=w*(.28f+i*.075f); val y=h*(.11f+(i%3)*.045f)
+            drawOval(Color(0xFF11151D).copy(alpha=.30f), Offset(x-w*.13f,y), Size(w*.28f,h*.07f))
         }
-        // Bare branches reaching in from the edges.
-        val left = Path().apply {
-            moveTo(0f, h * 0.48f); cubicTo(w * 0.12f, h * 0.34f, w * 0.05f, h * 0.24f, w * 0.23f, h * 0.12f)
-            moveTo(w * 0.10f, h * 0.36f); cubicTo(w * 0.18f, h * 0.30f, w * 0.20f, h * 0.27f, w * 0.29f, h * 0.26f)
-            moveTo(w * 0.15f, h * 0.29f); cubicTo(w * 0.10f, h * 0.20f, w * 0.12f, h * 0.16f, w * 0.10f, h * 0.10f)
+        // Burning, twisted branches frame the sky.
+        val branches=Path().apply {
+            moveTo(0f,h*.48f); cubicTo(w*.10f,h*.34f,w*.03f,h*.19f,w*.25f,h*.04f)
+            moveTo(w*.10f,h*.35f); cubicTo(w*.20f,h*.31f,w*.16f,h*.22f,w*.32f,h*.20f)
+            moveTo(w*.14f,h*.26f); cubicTo(w*.07f,h*.20f,w*.16f,h*.13f,w*.11f,h*.08f)
+            moveTo(w,h*.47f); cubicTo(w*.87f,h*.32f,w*.96f,h*.18f,w*.73f,h*.03f)
+            moveTo(w*.90f,h*.33f); cubicTo(w*.80f,h*.28f,w*.84f,h*.20f,w*.68f,h*.18f)
+            moveTo(w*.86f,h*.24f); cubicTo(w*.95f,h*.16f,w*.87f,h*.12f,w*.92f,h*.07f)
         }
-        drawPath(left, Color(0xFF020304).copy(alpha = 0.92f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round))
-        val right = Path().apply {
-            moveTo(w, h * 0.44f); cubicTo(w * 0.82f, h * 0.32f, w * 0.95f, h * 0.21f, w * 0.77f, h * 0.08f)
-            moveTo(w * 0.91f, h * 0.32f); cubicTo(w * 0.82f, h * 0.25f, w * 0.80f, h * 0.20f, w * 0.69f, h * 0.18f)
+        drawPath(branches,Color(0xFF020204),style=androidx.compose.ui.graphics.drawscope.Stroke(width=13.dp.toPx(),cap=StrokeCap.Round))
+        drawPath(branches,Color(0xFF6F1718).copy(alpha=.48f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx(),cap=StrokeCap.Round))
+        // Graveyard silhouettes.
+        for(i in 0..8) {
+            val x=w*(.04f+i*.115f); val top=h*(.70f+(i%3)*.035f); val bw=w*.052f
+            val tomb=Path().apply { moveTo(x-bw, h*.92f); lineTo(x-bw,top+bw*.45f); quadraticTo(x,top-bw*.75f,x+bw,top+bw*.45f); lineTo(x+bw,h*.92f); close() }
+            drawPath(tomb,Color(0xFF050608).copy(alpha=.95f))
+            drawLine(Color(0xFF6F2729).copy(alpha=.32f),Offset(x,top+bw*.2f),Offset(x,h*.88f),2.dp.toPx())
         }
-        drawPath(right, Color(0xFF020304).copy(alpha = 0.90f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round))
-        // Scattered embers.
-        val embers = listOf(0.08f to 0.56f, 0.19f to 0.72f, 0.34f to 0.49f, 0.57f to 0.83f, 0.79f to 0.57f, 0.91f to 0.74f, 0.67f to 0.38f, 0.42f to 0.91f)
-        embers.forEachIndexed { index, p ->
-            val radius = if (index % 3 == 0) 2.2f else 1.3f
-            drawCircle(Color(0xFFFF4A24).copy(alpha = 0.58f), radius = radius.dp.toPx(), center = Offset(w * p.first, h * p.second))
+        // Reaper silhouette and hood, low left so the content remains legible.
+        val hood=Path().apply {
+            moveTo(-w*.08f,h*.82f); cubicTo(-w*.02f,h*.66f,w*.06f,h*.57f,w*.20f,h*.58f)
+            cubicTo(w*.36f,h*.59f,w*.48f,h*.73f,w*.52f,h*.92f); lineTo(-w*.08f,h*.96f); close()
         }
-        // Low fire glow, kept away from the text area.
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color(0x22E32618), Color(0x550E0505)),
-                startY = h * 0.76f,
-                endY = h
-            )
-        )
+        drawPath(hood,Color(0xFF050507))
+        val face=Path().apply {
+            moveTo(w*.17f,h*.68f); cubicTo(w*.21f,h*.62f,w*.34f,h*.64f,w*.39f,h*.73f)
+            lineTo(w*.35f,h*.82f); lineTo(w*.22f,h*.84f); cubicTo(w*.15f,h*.79f,w*.13f,h*.73f,w*.17f,h*.68f); close()
+        }
+        drawPath(face,Color(0xFF8D8178).copy(alpha=.50f))
+        drawCircle(Color(0xFFFF2C24).copy(alpha=.9f),3.dp.toPx(),Offset(w*.245f,h*.735f))
+        drawCircle(Color(0xFFFF2C24).copy(alpha=.9f),3.dp.toPx(),Offset(w*.325f,h*.735f))
+        // Ravens in flight.
+        for(i in 0..1) {
+            val x=w*(.27f+i*.25f); val y=h*(.29f+i*.07f)
+            val bird=Path().apply { moveTo(x-w*.045f,y); quadraticTo(x-w*.02f,y-w*.035f,x,y); quadraticTo(x+w*.02f,y-w*.035f,x+w*.045f,y); quadraticTo(x+w*.01f,y-w*.012f,x,y+w*.008f); quadraticTo(x-w*.01f,y-w*.012f,x-w*.045f,y) }
+            drawPath(bird,Color(0xFF020305))
+        }
+        // Ember field and lower flame glow.
+        val sparks=listOf(.07f to .55f,.19f to .62f,.43f to .48f,.61f to .78f,.83f to .58f,.94f to .73f,.54f to .88f,.30f to .91f)
+        sparks.forEach { (x,y)-> drawCircle(Color(0xFFFF4B24).copy(alpha=.75f),2.dp.toPx(),Offset(w*x,h*y)) }
+        drawRect(brush=Brush.verticalGradient(listOf(Color.Transparent,Color(0x223F0A08),Color(0xAA190505)),startY=h*.77f,endY=h))
     }
 }
 
