@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import ca.pillreminder.PillState
 import ca.pillreminder.countdownLabel
@@ -127,12 +128,12 @@ private fun DoseCard(dose: TodayDose, state: PillState, now: Long) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = if (due) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = BorderStroke(if (due) 1.8.dp else 1.dp, if (due) Color(0xFFFF5148) else Color(0xFF59464F)),
         colors = CardDefaults.cardColors(
             containerColor = if (due)
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                Color(0xFF281317)
             else
-                MaterialTheme.colorScheme.surfaceVariant
+                Color(0xFF171318)
         )
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -140,7 +141,7 @@ private fun DoseCard(dose: TodayDose, state: PillState, now: Long) {
                 StatusIcon(dose.status)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(med.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(med.name, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, color = Color(0xFFF4E9ED), fontWeight = FontWeight.Bold)
                     val timeLabel = if (dose.overrideMinutes != null) {
                         "${minutesLabel(dose.overrideMinutes)} (was ${minutesLabel(dose.originalMinutes)} · today only)"
                     } else {
