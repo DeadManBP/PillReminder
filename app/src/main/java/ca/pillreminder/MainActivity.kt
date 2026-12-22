@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -23,6 +24,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -68,6 +74,62 @@ private val PillTypography = Typography().let { base ->
         titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Serif),
         titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Serif)
     )
+}
+
+@Composable
+private fun GothicBackground() {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF10131A), Color(0xFF09090D), Color(0xFF170908), Color(0xFF050506))
+            )
+        )
+        // Moonlit haze and distant crimson glow.
+        drawCircle(Color(0xFF9BA8B8).copy(alpha = 0.10f), radius = w * 0.31f, center = Offset(w * 0.76f, h * 0.18f))
+        drawCircle(Color(0xFFB7C5D2).copy(alpha = 0.16f), radius = w * 0.20f, center = Offset(w * 0.76f, h * 0.18f))
+        drawCircle(Color(0xFF8D171B).copy(alpha = 0.18f), radius = w * 0.42f, center = Offset(w * 0.02f, h * 0.82f))
+        // Distant graveyard silhouettes.
+        for (i in 0..6) {
+            val x = w * (0.08f + i * 0.145f)
+            val top = h * (0.61f + (i % 3) * 0.035f)
+            val width = w * 0.055f
+            val tomb = Path().apply {
+                moveTo(x - width, h * 0.91f); lineTo(x - width, top + width * 0.55f)
+                quadraticTo(x, top - width * 0.65f, x + width, top + width * 0.55f)
+                lineTo(x + width, h * 0.91f); close()
+            }
+            drawPath(tomb, Color(0xFF08090C).copy(alpha = 0.78f))
+            drawLine(Color(0xFF6B2023).copy(alpha = 0.22f), Offset(x, top + width * 0.35f), Offset(x, top + width * 1.65f), strokeWidth = 2.dp.toPx())
+        }
+        // Bare branches reaching in from the edges.
+        val left = Path().apply {
+            moveTo(0f, h * 0.48f); cubicTo(w * 0.12f, h * 0.34f, w * 0.05f, h * 0.24f, w * 0.23f, h * 0.12f)
+            moveTo(w * 0.10f, h * 0.36f); cubicTo(w * 0.18f, h * 0.30f, w * 0.20f, h * 0.27f, w * 0.29f, h * 0.26f)
+            moveTo(w * 0.15f, h * 0.29f); cubicTo(w * 0.10f, h * 0.20f, w * 0.12f, h * 0.16f, w * 0.10f, h * 0.10f)
+        }
+        drawPath(left, Color(0xFF020304).copy(alpha = 0.92f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round))
+        val right = Path().apply {
+            moveTo(w, h * 0.44f); cubicTo(w * 0.82f, h * 0.32f, w * 0.95f, h * 0.21f, w * 0.77f, h * 0.08f)
+            moveTo(w * 0.91f, h * 0.32f); cubicTo(w * 0.82f, h * 0.25f, w * 0.80f, h * 0.20f, w * 0.69f, h * 0.18f)
+        }
+        drawPath(right, Color(0xFF020304).copy(alpha = 0.90f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round))
+        // Scattered embers.
+        val embers = listOf(0.08f to 0.56f, 0.19f to 0.72f, 0.34f to 0.49f, 0.57f to 0.83f, 0.79f to 0.57f, 0.91f to 0.74f, 0.67f to 0.38f, 0.42f to 0.91f)
+        embers.forEachIndexed { index, p ->
+            val radius = if (index % 3 == 0) 2.2f else 1.3f
+            drawCircle(Color(0xFFFF4A24).copy(alpha = 0.58f), radius = radius.dp.toPx(), center = Offset(w * p.first, h * p.second))
+        }
+        // Low fire glow, kept away from the text area.
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color(0x22E32618), Color(0x550E0505)),
+                startY = h * 0.76f,
+                endY = h
+            )
+        )
+    }
 }
 
 /** Shared UI state backed by [MedStore]. */
@@ -306,14 +368,14 @@ private fun PillApp(onRequestNotifPermission: () -> Unit) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF090709),
+                    containerColor = Color(0xD9090709),
                     titleContentColor = Color(0xFFF4EDEF)
                 )
             )
         },
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xFF171218),
+                containerColor = Color(0xD9171218),
                 contentColor = Color(0xFFB8AEB8),
                 tonalElevation = 8.dp
             ) {
