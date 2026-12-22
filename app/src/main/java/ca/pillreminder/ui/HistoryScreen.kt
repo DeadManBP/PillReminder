@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import ca.pillreminder.PillState
 import ca.pillreminder.data.DoseEvent
 import ca.pillreminder.dateTimeLabel
@@ -72,12 +73,12 @@ private fun DayHeader(day: String, entries: List<DoseEvent>) {
     val allTaken = taken == total && total > 0
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, Color(0xFF59464F)),
+        border = BorderStroke(1.dp, Color(0xFF8B4248)),
         colors = CardDefaults.cardColors(
             containerColor = if (allTaken)
-                Color(0xFF17241B)
+                Color(0xE617241B)
             else
-                Color(0xFF211920)
+                Color(0xE6211920)
         )
     ) {
         Row(
@@ -109,8 +110,8 @@ private fun HistoryEntry(e: DoseEvent) {
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, Color(0xFF59464F)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF171318))
+        border = BorderStroke(1.dp, Color(0xFF8B4248)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xE6171318))
     ) {
         Row(
             Modifier.padding(12.dp),
