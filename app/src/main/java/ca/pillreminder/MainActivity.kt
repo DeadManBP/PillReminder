@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -46,16 +47,28 @@ import java.util.Date
 import java.util.Locale
 
 private val PillColors = darkColorScheme(
-    primary = Color(0xFFE53935),
+    primary = Color(0xFFFF3B30),
     onPrimary = Color(0xFFFFFFFF),
-    secondary = Color(0xFFB0BEC5),
-    tertiary = Color(0xFFFFD54F),
-    background = Color(0xFF0B0B0D),
-    surface = Color(0xFF141417),
-    surfaceVariant = Color(0xFF1E1E22),
+    secondary = Color(0xFFB8AEB8),
+    tertiary = Color(0xFFFFC857),
+    background = Color(0xFF080709),
+    surface = Color(0xFF120F13),
+    surfaceVariant = Color(0xFF1B171D),
     onBackground = Color(0xFFF2F2F2),
-    onSurface = Color(0xFFF2F2F2)
+    onSurface = Color(0xFFF2EDF0),
+    error = Color(0xFFFF453A),
+    errorContainer = Color(0xFF351316),
+    outline = Color(0xFF65535B)
 )
+
+private val PillTypography = Typography().let { base ->
+    base.copy(
+        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.Serif),
+        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Serif),
+        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Serif),
+        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Serif)
+    )
+}
 
 /** Shared UI state backed by [MedStore]. */
 class PillState(val ctx: Context) {
@@ -238,7 +251,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme(colorScheme = PillColors) {
+            MaterialTheme(colorScheme = PillColors, typography = PillTypography) {
                 PillApp(onRequestNotifPermission = {
                     if (Build.VERSION.SDK_INT >= 33) {
                         notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -286,25 +299,37 @@ private fun PillApp(onRequestNotifPermission: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("\uD83D\uDC80 Pill Reminder") },
+                title = { Text("\uD83D\uDC80 Pill Reminder", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF4EDEF)) },
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Notification settings")
+                        Icon(Icons.Filled.Settings, contentDescription = "Notification settings", tint = Color(0xFFFF5148))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color(0xFF090709),
+                    titleContentColor = Color(0xFFF4EDEF)
                 )
             )
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = Color(0xFF171218),
+                contentColor = Color(0xFFB8AEB8),
+                tonalElevation = 8.dp
+            ) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t },
                         icon = { Icon(t.icon, contentDescription = t.label) },
-                        label = { Text(t.label) }
+                        label = { Text(t.label, fontFamily = FontFamily.Serif) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFFFF5A50),
+                            selectedTextColor = Color(0xFFFFD9D6),
+                            indicatorColor = Color(0xFF482027),
+                            unselectedIconColor = Color(0xFFAAA0AA),
+                            unselectedTextColor = Color(0xFFAAA0AA)
+                        )
                     )
                 }
             }
@@ -312,6 +337,8 @@ private fun PillApp(onRequestNotifPermission: () -> Unit) {
         floatingActionButton = {
             if (tab == Tab.MEDS) {
                 FloatingActionButton(
+                    containerColor = Color(0xFFB3262D),
+                    contentColor = Color.White,
                     onClick = {
                         editorTarget = Medication(
                             id = java.util.UUID.randomUUID().toString(),
