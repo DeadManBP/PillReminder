@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import ca.pillreminder.PillState
 import ca.pillreminder.data.Medication
 import ca.pillreminder.dayShort
@@ -49,8 +50,8 @@ fun MedsScreen(state: PillState, onEdit: (Medication) -> Unit) {
         items(state.meds, key = { it.id }) { med ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, Color(0xFF59464F)),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF171318))
+                border = BorderStroke(1.dp, Color(0xFF8B4248)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xE6171318))
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
