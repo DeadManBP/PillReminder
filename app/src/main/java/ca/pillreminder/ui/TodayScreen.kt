@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import ca.pillreminder.PillState
 import ca.pillreminder.countdownLabel
 import ca.pillreminder.data.DoseEvent
@@ -128,12 +129,12 @@ private fun DoseCard(dose: TodayDose, state: PillState, now: Long) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(if (due) 1.8.dp else 1.dp, if (due) Color(0xFFFF5148) else Color(0xFF59464F)),
+        border = BorderStroke(if (due) 1.8.dp else 1.dp, if (due) Color(0xFFFF5148) else Color(0xFF8B4248)),
         colors = CardDefaults.cardColors(
             containerColor = if (due)
-                Color(0xFF281317)
+                Color(0xE6281317)
             else
-                Color(0xFF171318)
+                Color(0xE6171318)
         )
     ) {
         Column(Modifier.padding(14.dp)) {
