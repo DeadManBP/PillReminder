@@ -411,12 +411,14 @@ private fun PillApp(onRequestNotifPermission: () -> Unit) {
             }
         }
     ) { pad ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(pad)
-        ) {
-            if (!exactOk) {
+        Box(Modifier.fillMaxSize()) {
+            GothicBackground()
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(pad)
+            ) {
+                if (!exactOk) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -442,10 +444,11 @@ private fun PillApp(onRequestNotifPermission: () -> Unit) {
                     }
                 }
             }
-            when (tab) {
-                Tab.TODAY -> TodayScreen(state)
-                Tab.MEDS -> MedsScreen(state, onEdit = { editorTarget = it })
-                Tab.HISTORY -> HistoryScreen(state)
+                when (tab) {
+                    Tab.TODAY -> TodayScreen(state)
+                    Tab.MEDS -> MedsScreen(state, onEdit = { editorTarget = it })
+                    Tab.HISTORY -> HistoryScreen(state)
+                }
             }
         }
     }
