@@ -11,7 +11,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -28,7 +28,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -79,93 +80,12 @@ private val PillTypography = Typography().let { base ->
 
 @Composable
 private fun GothicBackground() {
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF111722), Color(0xFF080A10), Color(0xFF16090B), Color(0xFF050506))))
-        // Moon and layered storm haze.
-        val moon = Offset(w * .72f, h * .19f)
-        drawCircle(Color(0xFFBAC7D5).copy(alpha=.10f), w*.34f, moon)
-        drawCircle(Color(0xFFBBC7D2).copy(alpha=.23f), w*.245f, moon)
-        drawCircle(Color(0xFFD8DDE1).copy(alpha=.18f), w*.205f, moon)
-        for(i in 0..8) {
-            val x=w*(.28f+i*.075f); val y=h*(.11f+(i%3)*.045f)
-            drawOval(Color(0xFF11151D).copy(alpha=.30f), Offset(x-w*.13f,y), Size(w*.28f,h*.07f))
-        }
-        // Burning, twisted branches frame the sky.
-        val branches=Path().apply {
-            moveTo(0f,h*.48f); cubicTo(w*.10f,h*.34f,w*.03f,h*.19f,w*.25f,h*.04f)
-            moveTo(w*.10f,h*.35f); cubicTo(w*.20f,h*.31f,w*.16f,h*.22f,w*.32f,h*.20f)
-            moveTo(w*.14f,h*.26f); cubicTo(w*.07f,h*.20f,w*.16f,h*.13f,w*.11f,h*.08f)
-            moveTo(w,h*.47f); cubicTo(w*.87f,h*.32f,w*.96f,h*.18f,w*.73f,h*.03f)
-            moveTo(w*.90f,h*.33f); cubicTo(w*.80f,h*.28f,w*.84f,h*.20f,w*.68f,h*.18f)
-            moveTo(w*.86f,h*.24f); cubicTo(w*.95f,h*.16f,w*.87f,h*.12f,w*.92f,h*.07f)
-        }
-        drawPath(branches,Color(0xFF020204),style=androidx.compose.ui.graphics.drawscope.Stroke(width=13.dp.toPx(),cap=StrokeCap.Round))
-        drawPath(branches,Color(0xFF6F1718).copy(alpha=.48f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx(),cap=StrokeCap.Round))
-        // Graveyard silhouettes.
-        for(i in 0..8) {
-            val x=w*(.04f+i*.115f); val top=h*(.70f+(i%3)*.035f); val bw=w*.052f
-            val tomb=Path().apply { moveTo(x-bw, h*.92f); lineTo(x-bw,top+bw*.45f); quadraticTo(x,top-bw*.75f,x+bw,top+bw*.45f); lineTo(x+bw,h*.92f); close() }
-            drawPath(tomb,Color(0xFF050608).copy(alpha=.95f))
-            drawLine(Color(0xFF6F2729).copy(alpha=.32f),Offset(x,top+bw*.2f),Offset(x,h*.88f),2.dp.toPx())
-        }
-        // Reaper silhouette and hood, low left so the content remains legible.
-        val hood=Path().apply {
-            moveTo(-w*.08f,h*.82f); cubicTo(-w*.02f,h*.66f,w*.06f,h*.57f,w*.20f,h*.58f)
-            cubicTo(w*.36f,h*.59f,w*.48f,h*.73f,w*.52f,h*.92f); lineTo(-w*.08f,h*.96f); close()
-        }
-        drawPath(hood,Color(0xFF050507))
-        val face=Path().apply {
-            moveTo(w*.17f,h*.68f); cubicTo(w*.21f,h*.62f,w*.34f,h*.64f,w*.39f,h*.73f)
-            lineTo(w*.35f,h*.82f); lineTo(w*.22f,h*.84f); cubicTo(w*.15f,h*.79f,w*.13f,h*.73f,w*.17f,h*.68f); close()
-        }
-        drawPath(face,Color(0xFF8D8178).copy(alpha=.50f))
-        drawCircle(Color(0xFFFF2C24).copy(alpha=.9f),3.dp.toPx(),Offset(w*.245f,h*.735f))
-        drawCircle(Color(0xFFFF2C24).copy(alpha=.9f),3.dp.toPx(),Offset(w*.325f,h*.735f))
-        // Crows: compact bodies, heavy beaks and distinct fan-shaped tails.
-        fun crow(x: Float, y: Float, scale: Float, facingRight: Boolean) {
-            val direction = if (facingRight) 1f else -1f
-            val body = Path().apply {
-                moveTo(x - scale*.34f, y)
-                quadraticTo(x - scale*.20f, y - scale*.27f, x + scale*.12f, y - scale*.16f)
-                quadraticTo(x + scale*.36f, y - scale*.04f, x + scale*.30f, y + scale*.13f)
-                quadraticTo(x + scale*.04f, y + scale*.22f, x - scale*.20f, y + scale*.10f)
-                close()
-            }
-            drawPath(body, Color(0xFF030407))
-            val wing = Path().apply {
-                moveTo(x-scale*.22f,y-scale*.04f)
-                cubicTo(x-scale*.18f,y-scale*.42f,x+scale*.18f,y-scale*.40f,x+scale*.23f,y-scale*.04f)
-                cubicTo(x+scale*.04f,y-scale*.16f,x-scale*.02f,y-scale*.13f,x-scale*.22f,y-scale*.04f)
-                close()
-            }
-            drawPath(wing,Color(0xFF11151B))
-            drawLine(Color(0xFF282A30),Offset(x-scale*.14f,y-scale*.06f),Offset(x+scale*.17f,y-scale*.10f),1.2.dp.toPx())
-            drawCircle(Color(0xFFB51E1E),1.3.dp.toPx(),Offset(x+direction*scale*.25f,y-scale*.10f))
-            val beak=Path().apply {
-                moveTo(x+direction*scale*.25f,y-scale*.10f)
-                lineTo(x+direction*scale*.48f,y-scale*.04f)
-                lineTo(x+direction*scale*.25f,y+scale*.01f)
-                close()
-            }
-            drawPath(beak,Color(0xFF07080B))
-            val tail=Path().apply {
-                moveTo(x-scale*.31f,y+scale*.02f)
-                lineTo(x-scale*.57f,y+scale*.12f)
-                lineTo(x-scale*.35f,y+scale*.14f)
-                close()
-            }
-            drawPath(tail,Color(0xFF050609))
-        }
-        crow(w*.34f,h*.30f,w*.11f,true)
-        crow(w*.68f,h*.25f,w*.14f,false)
-        crow(w*.53f,h*.62f,w*.085f,true)
-        // Ember field and lower flame glow.
-        val sparks=listOf(.07f to .55f,.19f to .62f,.43f to .48f,.61f to .78f,.83f to .58f,.94f to .73f,.54f to .88f,.30f to .91f)
-        sparks.forEach { (x,y)-> drawCircle(Color(0xFFFF4B24).copy(alpha=.75f),2.dp.toPx(),Offset(w*x,h*y)) }
-        drawRect(brush=Brush.verticalGradient(listOf(Color.Transparent,Color(0x223F0A08),Color(0xAA190505)),startY=h*.77f,endY=h))
-    }
+    Image(
+        painter = painterResource(id = R.drawable.gothic_background),
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop
+    )
 }
 
 /** Shared UI state backed by [MedStore]. */
