@@ -1,6 +1,8 @@
 package ca.pillreminder.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -70,11 +72,12 @@ private fun DayHeader(day: String, entries: List<DoseEvent>) {
     val allTaken = taken == total && total > 0
     Card(
         modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, Color(0xFF59464F)),
         colors = CardDefaults.cardColors(
             containerColor = if (allTaken)
-                Color(0xFF1B5E20).copy(alpha = 0.4f)
+                Color(0xFF17241B)
             else
-                MaterialTheme.colorScheme.surfaceVariant
+                Color(0xFF211920)
         )
     ) {
         Row(
@@ -85,6 +88,7 @@ private fun DayHeader(day: String, entries: List<DoseEvent>) {
                 dayLabel(day),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif,
                 modifier = Modifier.weight(1f)
             )
             Text(
@@ -105,7 +109,8 @@ private fun HistoryEntry(e: DoseEvent) {
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        border = BorderStroke(1.dp, Color(0xFF59464F)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF171318))
     ) {
         Row(
             Modifier.padding(12.dp),
