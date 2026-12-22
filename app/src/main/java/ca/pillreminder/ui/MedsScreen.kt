@@ -1,6 +1,8 @@
 package ca.pillreminder.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -47,7 +49,8 @@ fun MedsScreen(state: PillState, onEdit: (Medication) -> Unit) {
         items(state.meds, key = { it.id }) { med ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                border = BorderStroke(1.dp, Color(0xFF59464F)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171318))
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -55,6 +58,8 @@ fun MedsScreen(state: PillState, onEdit: (Medication) -> Unit) {
                             Text(
                                 med.name,
                                 style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FontFamily.Serif,
+                                color = Color(0xFFF4E9ED),
                                 fontWeight = FontWeight.Bold
                             )
                             if (med.dose.isNotBlank()) {
