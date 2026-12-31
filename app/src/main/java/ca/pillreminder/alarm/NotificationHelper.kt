@@ -5,20 +5,23 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import ca.pillreminder.MainActivity
 import ca.pillreminder.R
 import ca.pillreminder.data.MedStore
+import ca.pillreminder.data.MealInstruction
 import ca.pillreminder.data.Medication
+import ca.pillreminder.ui.AlarmActivity
 
 object NotificationHelper {
 
     const val CHANNEL_ID = "dose_alarms"
 
     /** Vibration pattern: urgent pulsing. */
-    private val VIBRATE_PATTERN = longArrayOf(0, 800, 400, 800, 400, 1200)
+    private val VIBRATE_PATTERN = longArrayOf(0, 700, 350, 700, 350, 1000)
 
     fun defaultSoundUri(): android.net.Uri =
         RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -40,20 +43,25 @@ object NotificationHelper {
         val appCtx = ctx.applicationContext
         val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val store = MedStore(appCtx)
-        val configHash = "${store.getNotifSoundUri() ?: "default"}|${store.isVibrationEnabled()}"
+        val configHash = "v2|${store.getNotifSoundUri() ?: "default"}|${store.isVibrationEnabled()}"
         val existing = nm.getNotificationChannel(CHANNEL_ID)
         if (existing != null && store.getChannelConfigHash() == configHash) return
         // Settings changed (or first run): recreate the channel.
         nm.deleteNotificationChannel(CHANNEL_ID)
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Dose alarms",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Persistent reminders when a dose is due"
-            setSound(soundUri(appCtx), null)
+            description = "Persistent alarms when a medication dose is due"
+            setSound(soundUri(appCtx), audioAttrs)
             vibrationPattern = VIBRATE_PATTERN
             enableVibration(vibrationEnabled(appCtx))
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(channel)
         store.setChannelConfigHash(configHash)
@@ -66,35 +74,59 @@ object NotificationHelper {
         med: Medication,
         timeIndex: Int,
         scheduledAt: Long,
-        nagCount: Int
+        nagCount: Int,
+        triggerFullScreen: Boolean = true
     ) {
         syncChannel(ctx)
         val appCtx = ctx.applicationContext
+        val store = MedStore(appCtx)
+        val useFullScreen = triggerFullScreen && store.isFullScreenAlertsEnabled() && med.fullScreenAlarm
 
-        val openIntent = Intent(appCtx, MainActivity::class.java)
+        val mainIntent = Intent(appCtx, MainActivity::class.java)
             .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val openPi = PendingIntent.getActivity(
-            appCtx, AlarmScheduler.requestCode(med.id, timeIndex), openIntent,
+        val mainPi = PendingIntent.getActivity(
+            appCtx, AlarmScheduler.requestCode(med.id, timeIndex), mainIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val alarmIntent = Intent(appCtx, AlarmActivity::class.java)
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(AlarmScheduler.EXTRA_MED_ID, med.id)
+            .putExtra(AlarmScheduler.EXTRA_TIME_INDEX, timeIndex)
+            .putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, scheduledAt)
+        val alarmPi = PendingIntent.getActivity(
+            appCtx, AlarmScheduler.requestCode(med.id, timeIndex) + 900_000_000, alarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val tabletPart = if (med.tabletsPerDose > 1) "${med.tabletsPerDose} tablets" else null
+        val mealPart = med.mealInstruction.takeIf { it != MealInstruction.NONE }?.shortLabel
         val doseLine = listOfNotNull(
             med.dose.takeIf { it.isNotBlank() },
+            tabletPart,
+            mealPart,
             formatTime(scheduledAt)
         ).joinToString(" · ")
-        val text = if (nagCount > 0) "$doseLine — still waiting" else doseLine
+        val text = if (nagCount > 0) "$doseLine — waiting (ring ${nagCount + 1})" else doseLine
+
+        val snoozeMins = store.getDefaultSnoozeMinutes()
 
         val builder = NotificationCompat.Builder(appCtx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pill)
-            .setContentTitle("\uD83D\uDC8A Time to take ${med.name}")
+            .setColor(med.color.hex.toInt())
+            .setContentTitle("Time for ${med.name}")
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setContentIntent(openPi)
-            .setFullScreenIntent(openPi, true)
+            .setContentIntent(if (useFullScreen) alarmPi else mainPi)
             .setSound(soundUri(appCtx))
+        if (useFullScreen) {
+            builder.setFullScreenIntent(alarmPi, true)
+        }
         if (vibrationEnabled(appCtx)) {
             builder.setVibrate(VIBRATE_PATTERN)
         }
@@ -106,9 +138,9 @@ object NotificationHelper {
                 )
             )
             .addAction(
-                0, "Snooze 10 min",
+                0, "Snooze ${snoozeMins}m",
                 DoseActionReceiver.actionIntent(
-                    appCtx, DoseActionReceiver.ACTION_SNOOZE, med.id, timeIndex, scheduledAt
+                    appCtx, DoseActionReceiver.ACTION_SNOOZE, med.id, timeIndex, scheduledAt, snoozeMins
                 )
             )
             .addAction(
@@ -123,7 +155,7 @@ object NotificationHelper {
             NotificationManagerCompat.from(appCtx)
                 .notify(AlarmScheduler.requestCode(med.id, timeIndex), notification)
         } catch (se: SecurityException) {
-            // Notifications not granted yet; the alarm state is still tracked.
+            // Notifications not granted yet; alarm state is still tracked.
         }
     }
 
@@ -144,15 +176,16 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (outOfStock) "\uD83D\uDEA8 Out of ${med.name}"
-        else "\u26A0\uFE0F Low on ${med.name}"
+        val title = if (outOfStock) "Out of ${med.name}"
+        else "Low on ${med.name}"
         val text = if (outOfStock)
-            "You're out. Time to refill your prescription."
+            "0 pills left. Time to refill your prescription."
         else
             "Only ${med.pillsRemaining} pills left — time to refill."
 
         val builder = NotificationCompat.Builder(appCtx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pill)
+            .setColor(med.color.hex.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -185,8 +218,9 @@ object NotificationHelper {
         )
         val builder = NotificationCompat.Builder(appCtx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pill)
-            .setContentTitle("\uD83D\uDC8A Test notification")
-            .setContentText("This is how your dose alarms will sound and vibrate.")
+            .setColor(0xFF2DD4BF.toInt())
+            .setContentTitle("Test pill alarm")
+            .setContentText("This is how your dose reminders will sound and vibrate.")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)

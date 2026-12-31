@@ -6,10 +6,11 @@ import android.content.Intent
 import ca.pillreminder.data.DoseEvent
 import ca.pillreminder.data.MedStore
 import ca.pillreminder.data.PendingDose
+import ca.pillreminder.widget.PillWidgetProvider
 
 /**
- * Fires when a dose is due (or a nag re-fires). Shows the persistent
- * notification, arms the next nag, and queues the dose's next occurrence.
+ * Fires when a dose is due (or a nag re-fires). Tracks pending doses, shows the
+ * full-screen alarm / persistent notification, arms the next nag, and refreshes widgets.
  */
 class DoseAlarmReceiver : BroadcastReceiver() {
 
@@ -24,23 +25,36 @@ class DoseAlarmReceiver : BroadcastReceiver() {
 
         val store = MedStore(ctx.applicationContext)
         val med = store.getMed(medId)
-        if (med == null || !med.active || timeIndex >= med.timesMinutes.size) {
+        if (med == null || !med.active || med.isAsNeeded || timeIndex >= med.timesMinutes.size) {
+            store.removePending(medId, timeIndex)
             NotificationHelper.cancel(ctx, medId, timeIndex)
+            AlarmScheduler.notifyPendingChanged(ctx)
+            PillWidgetProvider.refreshAll(ctx)
+            return
+        }
+
+        // Guard against firing if this occurrence was already logged early or handled.
+        if (store.findLog(medId, scheduledAt) != null) {
+            store.removePending(medId, timeIndex)
+            NotificationHelper.cancel(ctx, medId, timeIndex)
+            AlarmScheduler.notifyPendingChanged(ctx)
+            PillWidgetProvider.refreshAll(ctx)
             return
         }
 
         if (isNag) {
-            val pending = store.getPending()
-            // Dose already handled (taken / skipped / snoozed / med changed).
+            val pending = store.findPending(medId, timeIndex)
             if (pending == null ||
-                pending.medId != medId ||
-                pending.timeIndex != timeIndex ||
-                pending.scheduledAt != scheduledAt
+                pending.scheduledAt != scheduledAt ||
+                pending.snoozedUntil != null
             ) return
+
             if (pending.nagCount < AlarmScheduler.MAX_NAGS) {
                 val updated = pending.copy(nagCount = pending.nagCount + 1)
-                store.setPending(updated)
-                NotificationHelper.showDose(ctx, med, timeIndex, scheduledAt, updated.nagCount)
+                store.upsertPending(updated)
+                NotificationHelper.showDose(
+                    ctx, med, timeIndex, scheduledAt, updated.nagCount, triggerFullScreen = true
+                )
                 AlarmScheduler.setAlarm(
                     ctx, medId, timeIndex,
                     System.currentTimeMillis() + AlarmScheduler.NAG_DELAY_MIN * 60_000L,
@@ -49,26 +63,54 @@ class DoseAlarmReceiver : BroadcastReceiver() {
             } else {
                 store.logDose(
                     DoseEvent(
-                        medId = medId, medName = med.name, dose = med.dose,
-                        scheduledAt = scheduledAt, status = DoseEvent.MISSED
+                        medId = medId,
+                        medName = med.name,
+                        dose = med.dose,
+                        scheduledAt = scheduledAt,
+                        status = DoseEvent.MISSED,
+                        tabletsTaken = med.tabletsPerDose
                     )
                 )
-                store.clearPending()
+                store.removePending(medId, timeIndex)
                 NotificationHelper.cancel(ctx, medId, timeIndex)
             }
+            AlarmScheduler.notifyPendingChanged(ctx)
+            PillWidgetProvider.refreshAll(ctx)
             return
         }
 
         // Fresh dose alarm (or snooze re-fire).
         if (!isSnooze) {
-            store.setPending(PendingDose(medId, timeIndex, scheduledAt, 0))
+            store.upsertPending(
+                PendingDose(
+                    medId = medId,
+                    timeIndex = timeIndex,
+                    scheduledAt = scheduledAt,
+                    nagCount = 0,
+                    snoozedUntil = null
+                )
+            )
             AlarmScheduler.scheduleNextOccurrence(ctx, medId, timeIndex, scheduledAt)
+        } else {
+            val existing = store.findPending(medId, timeIndex)
+            store.upsertPending(
+                PendingDose(
+                    medId = medId,
+                    timeIndex = timeIndex,
+                    scheduledAt = scheduledAt,
+                    nagCount = existing?.nagCount ?: 0,
+                    snoozedUntil = null
+                )
+            )
         }
-        NotificationHelper.showDose(ctx, med, timeIndex, scheduledAt, 0)
+
+        NotificationHelper.showDose(ctx, med, timeIndex, scheduledAt, 0, triggerFullScreen = true)
         AlarmScheduler.setAlarm(
             ctx, medId, timeIndex,
             System.currentTimeMillis() + AlarmScheduler.NAG_DELAY_MIN * 60_000L,
             AlarmScheduler.ACTION_NAG, false, scheduledAt
         )
+        AlarmScheduler.notifyPendingChanged(ctx)
+        PillWidgetProvider.refreshAll(ctx)
     }
 }
