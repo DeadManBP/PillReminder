@@ -44,6 +44,7 @@ private enum class HistoryFilter(val label: String) {
 @Composable
 fun HistoryScreen(state: PillState) {
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
+    var selectedMedId by remember { mutableStateOf<String?>(null) }
     var undoTarget by remember { mutableStateOf<DoseEvent?>(null) }
 
     if (state.log.isEmpty()) {
@@ -73,16 +74,34 @@ fun HistoryScreen(state: PillState) {
         return
     }
 
-    val summary = remember(state.meds, state.log) {
-        AdherenceCalculator.computeAdherenceSummary(state.meds, state.log)
+    val medChoices = remember(state.meds, state.log) {
+        val fromMeds = state.meds.map { it.id to it.name }
+        val knownIds = fromMeds.map { it.first }.toSet()
+        val fromLogs = state.log
+            .filter { it.medId !in knownIds }
+            .distinctBy { it.medId }
+            .map { it.medId to it.medName }
+        (fromMeds + fromLogs).sortedBy { it.second.lowercase(Locale.getDefault()) }
     }
 
-    val filteredLog = remember(state.log, filter) {
+    val logForSelectedMed = remember(state.log, selectedMedId) {
+        if (selectedMedId == null) state.log else state.log.filter { it.medId == selectedMedId }
+    }
+
+    val medsForStats = remember(state.meds, selectedMedId) {
+        if (selectedMedId == null) state.meds else state.meds.filter { it.id == selectedMedId }
+    }
+
+    val summary = remember(medsForStats, logForSelectedMed) {
+        AdherenceCalculator.computeAdherenceSummary(medsForStats, logForSelectedMed)
+    }
+
+    val filteredLog = remember(logForSelectedMed, filter) {
         when (filter) {
-            HistoryFilter.ALL -> state.log
-            HistoryFilter.TAKEN -> state.log.filter { it.status == DoseEvent.TAKEN }
-            HistoryFilter.SKIPPED -> state.log.filter { it.status == DoseEvent.SKIPPED }
-            HistoryFilter.MISSED -> state.log.filter { it.status == DoseEvent.MISSED }
+            HistoryFilter.ALL -> logForSelectedMed
+            HistoryFilter.TAKEN -> logForSelectedMed.filter { it.status == DoseEvent.TAKEN }
+            HistoryFilter.SKIPPED -> logForSelectedMed.filter { it.status == DoseEvent.SKIPPED }
+            HistoryFilter.MISSED -> logForSelectedMed.filter { it.status == DoseEvent.MISSED }
         }
     }
 
@@ -101,6 +120,27 @@ fun HistoryScreen(state: PillState) {
     ) {
         item(key = "adherence-card") {
             AdherenceOverviewCard(summary = summary)
+        }
+
+        if (medChoices.size >= 2) {
+            item(key = "med-filters") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedMedId == null,
+                            onClick = { selectedMedId = null },
+                            label = { Text("All meds", fontSize = 12.sp) }
+                        )
+                    }
+                    items(medChoices, key = { it.first }) { (id, label) ->
+                        FilterChip(
+                            selected = selectedMedId == id,
+                            onClick = { selectedMedId = if (selectedMedId == id) null else id },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+            }
         }
 
         item(key = "history-filters") {
@@ -243,7 +283,6 @@ private fun AdherenceOverviewCard(summary: AdherenceSummary) {
 
             Spacer(Modifier.height(14.dp))
 
-            // 7-day mini bar chart
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

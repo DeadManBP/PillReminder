@@ -9,9 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.pillreminder.PillState
-import ca.pillreminder.data.MealInstruction
+import ca.pillreminder.alarm.AlarmScheduler
 import ca.pillreminder.data.Medication
 import ca.pillreminder.data.PillColor
 import ca.pillreminder.data.PillShape
@@ -43,6 +45,7 @@ fun MedsScreen(
     var deleteTarget by remember { mutableStateOf<Medication?>(null) }
     var refillTarget by remember { mutableStateOf<Medication?>(null) }
     var filter by remember { mutableStateOf(MedFilter.ALL) }
+    var query by remember { mutableStateOf("") }
 
     if (state.meds.isEmpty()) {
         Box(
@@ -83,8 +86,8 @@ fun MedsScreen(
         return
     }
 
-    val filteredMeds = remember(state.meds, filter) {
-        when (filter) {
+    val filteredMeds = remember(state.meds, filter, query) {
+        val byTab = when (filter) {
             MedFilter.ALL -> state.meds
             MedFilter.SCHEDULED -> state.meds.filter { !it.isAsNeeded }
             MedFilter.AS_NEEDED -> state.meds.filter { it.isAsNeeded }
@@ -93,9 +96,37 @@ fun MedsScreen(
                 left != null && (left == 0 || (m.refillThreshold != null && left <= m.refillThreshold))
             }
         }
+        val q = query.trim()
+        if (q.isEmpty()) byTab
+        else byTab.filter {
+            it.name.contains(q, ignoreCase = true) ||
+                it.dose.contains(q, ignoreCase = true) ||
+                it.notes.contains(q, ignoreCase = true)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (state.meds.size >= 5) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search medications...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            )
+        }
+
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -116,11 +147,12 @@ fun MedsScreen(
         if (filteredMeds.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "No medications match \"${filter.label}\".",
+                    "No matching medications.",
                     color = PillPalette.TextSecondary
                 )
             }
         } else {
+            val now = remember(state.meds, state.log) { System.currentTimeMillis() }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 84.dp),
@@ -129,6 +161,7 @@ fun MedsScreen(
                 items(filteredMeds, key = { it.id }) { med ->
                     MedCabinetCard(
                         med = med,
+                        now = now,
                         onToggleActive = { state.toggleActive(med, it) },
                         onTakePrn = { state.logPrnDose(med) },
                         onRefill = { refillTarget = med },
@@ -182,16 +215,15 @@ fun MedsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val base = med.pillsRemaining ?: 0
                         listOf(30, 60, 90).forEach { addAmt ->
                             OutlinedButton(
-                                onClick = {
-                                    val base = med.pillsRemaining ?: 0
-                                    countText = (base + addAmt).toString()
-                                },
+                                onClick = { countText = (base + addAmt).toString() },
                                 modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                                 border = BorderStroke(1.dp, PillPalette.BorderBright)
                             ) {
-                                Text("+$addAmt", fontSize = 12.sp)
+                                Text("+$addAmt (${base + addAmt})", fontSize = 11.sp, maxLines = 1)
                             }
                         }
                     }
@@ -213,12 +245,18 @@ fun MedsScreen(
 @Composable
 private fun MedCabinetCard(
     med: Medication,
+    now: Long,
     onToggleActive: (Boolean) -> Unit,
     onTakePrn: () -> Unit,
     onRefill: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val nextDoseMillis = remember(med, now) {
+        if (!med.active || med.isAsNeeded || med.timesMinutes.isEmpty()) null
+        else med.timesMinutes.minOfOrNull { AlarmScheduler.nextTrigger(med, it, now) }
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -256,7 +294,6 @@ private fun MedCabinetCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Schedule summary & tags
             if (med.isAsNeeded) {
                 val prnInfo = buildList {
                     add("As needed (PRN)")
@@ -276,15 +313,16 @@ private fun MedCabinetCard(
                     color = PillPalette.TextPrimary
                 )
                 Spacer(Modifier.height(2.dp))
+                val daysText = if (med.daysOfWeek.isEmpty()) "Every day"
+                else med.daysOfWeek.sortedBy { (it + 5) % 7 }.joinToString(" · ") { dayShort(it) }
+                val nextText = nextDoseMillis?.let { " · Next: ${dateTimeLabel(it)}" } ?: ""
                 Text(
-                    if (med.daysOfWeek.isEmpty()) "Every day"
-                    else med.daysOfWeek.sortedBy { (it + 5) % 7 }.joinToString(" · ") { dayShort(it) },
+                    daysText + nextText,
                     style = MaterialTheme.typography.bodySmall,
                     color = PillPalette.TextSecondary
                 )
             }
 
-            // Chips row: Meal timing + Alarm style
             Spacer(Modifier.height(8.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -309,7 +347,11 @@ private fun MedCabinetCard(
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
-                                text = if (med.fullScreenAlarm) "Full-screen alarm" else "Notification",
+                                text = when {
+                                    !med.fullScreenAlarm -> "Notification"
+                                    med.alarmStyleOverride != null -> "Alarm: ${med.alarmStyleOverride.label}"
+                                    else -> "Full-screen alarm"
+                                },
                                 fontSize = 11.sp,
                                 color = PillPalette.TextSecondary
                             )
@@ -327,7 +369,6 @@ private fun MedCabinetCard(
                 )
             }
 
-            // Supply / refill progress bar & days remaining estimate
             med.pillsRemaining?.let { left ->
                 Spacer(Modifier.height(10.dp))
                 val threshold = med.refillThreshold
