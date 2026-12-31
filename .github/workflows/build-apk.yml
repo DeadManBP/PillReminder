@@ -40,19 +40,21 @@ jobs:
           base64 -d signing/pill-release.keystore.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PILL_SIGNING_PASSWORD -out "$RUNNER_TEMP/pill.keystore"
           test -s "$RUNNER_TEMP/pill.keystore"
 
-      - name: Build debug APK
+      - name: Build signed release APK
         env:
           PILL_KEYSTORE_FILE: ${{ runner.temp }}/pill.keystore
           PILL_KEYSTORE_PASSWORD: ${{ secrets.PILL_SIGNING_PASSWORD }}
           PILL_KEY_ALIAS: brockvillehub
           PILL_KEY_PASSWORD: ${{ secrets.PILL_SIGNING_PASSWORD }}
-        run: gradle :app:assembleDebug --stacktrace -PpillVersionCode=${{ github.run_number }} -PpillVersionName=1.0.${{ github.run_number }}
+        run: |
+          VER_CODE=$(( $(date +%s) - 1700000000 ))
+          gradle :app:assembleRelease --stacktrace -PpillVersionCode="$VER_CODE" -PpillVersionName="1.0.${{ github.run_number }}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PillReminder-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: PillReminder-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -61,5 +63,4 @@ jobs:
         with:
           tag_name: v${{ github.run_number }}
           name: Pill Reminder Build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/*.apk
-          
+          files: app/build/outputs/apk/release/app-release.apk

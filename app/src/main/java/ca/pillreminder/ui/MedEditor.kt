@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import ca.pillreminder.data.AlarmStyle
 import ca.pillreminder.data.MealInstruction
 import ca.pillreminder.data.Medication
 import ca.pillreminder.data.PillColor
@@ -55,6 +57,7 @@ fun MedEditorDialog(
     var times by remember { mutableStateOf(initial.timesMinutes.sorted()) }
     var days by remember { mutableStateOf(initial.daysOfWeek.toSet()) }
     var fullScreenAlarm by remember { mutableStateOf(initial.fullScreenAlarm) }
+    var alarmStyleOverride by remember { mutableStateOf(initial.alarmStyleOverride) }
     var prnMinIntervalMin by remember { mutableStateOf(initial.prnMinIntervalMinutes) }
     var prnMaxDailyText by remember { mutableStateOf(initial.prnMaxDailyDoses?.toString() ?: "") }
     var notes by remember { mutableStateOf(initial.notes) }
@@ -62,7 +65,8 @@ fun MedEditorDialog(
     var trackPills by remember { mutableStateOf(initial.pillsRemaining != null) }
     var pillsText by remember { mutableStateOf(initial.pillsRemaining?.toString() ?: "") }
     var thresholdText by remember { mutableStateOf(initial.refillThreshold?.toString() ?: "") }
-    var showPicker by remember { mutableStateOf(false) }
+    // null = hidden, -1 = adding new time, >=0 = editing existing minute value
+    var pickerTargetMin by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Dialog(
@@ -161,7 +165,6 @@ fun MedEditorDialog(
                         }
                     }
 
-                    // Pill shape & color picker
                     Text("Appearance", fontWeight = FontWeight.Bold, color = PillPalette.TextPrimary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(PillShape.entries) { s ->
@@ -223,7 +226,6 @@ fun MedEditorDialog(
                         }
                     }
 
-                    // Schedule mode: Scheduled vs As Needed (PRN)
                     Text("Schedule type", fontWeight = FontWeight.Bold, color = PillPalette.TextPrimary)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -252,7 +254,10 @@ fun MedEditorDialog(
                                         shape = RoundedCornerShape(12.dp),
                                         color = PillPalette.CardDark,
                                         border = BorderStroke(1.dp, PillPalette.BorderSubtle),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { pickerTargetMin = t }
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -264,6 +269,17 @@ fun MedEditorDialog(
                                                 color = PillPalette.TextPrimary,
                                                 fontWeight = FontWeight.Medium
                                             )
+                                            IconButton(
+                                                onClick = { pickerTargetMin = t },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Edit,
+                                                    contentDescription = "Edit time",
+                                                    tint = PillPalette.TextSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                             TextButton(onClick = { times = times - t }) {
                                                 Text("Remove", color = PillPalette.RoseAlert)
                                             }
@@ -272,20 +288,26 @@ fun MedEditorDialog(
                                 }
                             }
                         }
-                        Row(
+                        LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedButton(onClick = { showPicker = true }) {
-                                Text("+ Pick time")
-                            }
-                            listOf(8 * 60 to "8 AM", 12 * 60 to "12 PM", 21 * 60 to "9 PM").forEach { (presetMin, label) ->
-                                if (presetMin !in times) {
-                                    AssistChip(
-                                        onClick = { times = (times + presetMin).sorted() },
-                                        label = { Text(label, fontSize = 11.sp) }
-                                    )
+                            item {
+                                OutlinedButton(onClick = { pickerTargetMin = -1 }) {
+                                    Text("+ Pick time")
                                 }
+                            }
+                            val presets = listOf(
+                                8 * 60 to "8 AM",
+                                12 * 60 to "12 PM",
+                                18 * 60 to "6 PM",
+                                21 * 60 to "9 PM"
+                            ).filter { (m, _) -> m !in times }
+                            items(presets) { (presetMin, label) ->
+                                AssistChip(
+                                    onClick = { times = (times + presetMin).sorted() },
+                                    label = { Text(label, fontSize = 11.sp) }
+                                )
                             }
                         }
 
@@ -319,7 +341,7 @@ fun MedEditorDialog(
                             Column(Modifier.weight(1f)) {
                                 Text("Full-screen alarm", color = PillPalette.TextPrimary, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "Pop up a persistent alarm screen until taken or snoozed",
+                                    "Show full-screen alarm until taken or snoozed",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = PillPalette.TextSecondary
                                 )
@@ -329,8 +351,33 @@ fun MedEditorDialog(
                                 onCheckedChange = { fullScreenAlarm = it }
                             )
                         }
+
+                        if (fullScreenAlarm) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    "Full-screen alarm style",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PillPalette.TextSecondary
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    item {
+                                        FilterChip(
+                                            selected = alarmStyleOverride == null,
+                                            onClick = { alarmStyleOverride = null },
+                                            label = { Text("App default") }
+                                        )
+                                    }
+                                    items(AlarmStyle.entries) { st ->
+                                        FilterChip(
+                                            selected = alarmStyleOverride == st,
+                                            onClick = { alarmStyleOverride = st },
+                                            label = { Text(st.label) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     } else {
-                        // PRN safety spacing & daily cap
                         Text("Minimum time between doses", fontWeight = FontWeight.Bold, color = PillPalette.TextPrimary)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val intervals = listOf(
@@ -360,7 +407,6 @@ fun MedEditorDialog(
                         )
                     }
 
-                    // Meal instruction
                     Text("Meal timing", fontWeight = FontWeight.Bold, color = PillPalette.TextPrimary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(MealInstruction.entries) { m ->
@@ -451,7 +497,8 @@ fun MedEditorDialog(
                                         isAsNeeded = isAsNeeded,
                                         prnMinIntervalMinutes = if (isAsNeeded) prnMinIntervalMin else null,
                                         prnMaxDailyDoses = maxDaily,
-                                        fullScreenAlarm = fullScreenAlarm
+                                        fullScreenAlarm = fullScreenAlarm,
+                                        alarmStyleOverride = if (fullScreenAlarm) alarmStyleOverride else null
                                     )
                                 )
                             }
@@ -466,22 +513,29 @@ fun MedEditorDialog(
         }
     }
 
-    if (showPicker) {
-        val tpState = rememberTimePickerState(initialHour = 8, initialMinute = 0, is24Hour = false)
+    pickerTargetMin?.let { editingMin ->
+        val initHour = if (editingMin >= 0) editingMin / 60 else 8
+        val initMin = if (editingMin >= 0) editingMin % 60 else 0
+        val tpState = rememberTimePickerState(
+            initialHour = initHour,
+            initialMinute = initMin,
+            is24Hour = false
+        )
         AlertDialog(
-            onDismissRequest = { showPicker = false },
+            onDismissRequest = { pickerTargetMin = null },
             containerColor = PillPalette.CardDark,
-            title = { Text("Pick a dose time") },
+            title = { Text(if (editingMin >= 0) "Edit dose time" else "Pick a dose time") },
             text = { TimePicker(state = tpState) },
             confirmButton = {
                 TextButton(onClick = {
                     val m = tpState.hour * 60 + tpState.minute
-                    if (m !in times) times = (times + m).sorted()
-                    showPicker = false
-                }) { Text("Add", color = PillPalette.TealPrimary) }
+                    val updated = if (editingMin >= 0) (times - editingMin) + m else times + m
+                    times = updated.distinct().sorted()
+                    pickerTargetMin = null
+                }) { Text(if (editingMin >= 0) "Update" else "Add", color = PillPalette.TealPrimary) }
             },
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+                TextButton(onClick = { pickerTargetMin = null }) { Text("Cancel") }
             }
         )
     }

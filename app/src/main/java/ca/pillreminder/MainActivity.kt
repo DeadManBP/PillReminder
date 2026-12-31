@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,7 +43,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import ca.pillreminder.alarm.AlarmScheduler
 import ca.pillreminder.alarm.NotificationHelper
 import ca.pillreminder.data.AdherenceCalculator
+import ca.pillreminder.data.AlarmAudioMode
+import ca.pillreminder.data.AlarmStyle
 import ca.pillreminder.data.DoseEvent
+import ca.pillreminder.data.DoseStatus
 import ca.pillreminder.data.MedStore
 import ca.pillreminder.data.Medication
 import ca.pillreminder.data.PendingDose
@@ -82,7 +86,6 @@ class PillState(val ctx: Context) {
             timesMinutes = if (med.isAsNeeded) emptyList() else med.timesMinutes.sorted().distinct(),
             daysOfWeek = if (med.isAsNeeded) emptySet() else med.daysOfWeek
         )
-        // Clear every previous slot first, including slots removed by an edit.
         store.getMed(clean.id)?.timesMinutes?.indices?.forEach { idx ->
             AlarmScheduler.cancelDoseAlarm(ctx, clean.id, idx)
             AlarmScheduler.cancelSnoozeAlarm(ctx, clean.id, idx)
@@ -134,7 +137,6 @@ class PillState(val ctx: Context) {
         reload()
     }
 
-    /** Mark an upcoming dose as taken before its scheduled time. */
     fun markTakenEarly(med: Medication, timeIndex: Int, scheduledAt: Long) {
         AlarmScheduler.cancelDoseAlarm(ctx, med.id, timeIndex)
         finishDose(med, timeIndex, scheduledAt, DoseEvent.TAKEN)
@@ -150,7 +152,7 @@ class PillState(val ctx: Context) {
 
     fun takeAllDoses(items: List<ScheduledDoseItem>) {
         items.forEach { item ->
-            if (item.status == ca.pillreminder.data.DoseStatus.UPCOMING) {
+            if (item.status == DoseStatus.UPCOMING) {
                 AlarmScheduler.cancelDoseAlarm(ctx, item.med.id, item.timeIndex)
             }
             finishDose(item.med, item.timeIndex, item.scheduledAt, DoseEvent.TAKEN)
@@ -206,7 +208,6 @@ class PillState(val ctx: Context) {
         reload()
     }
 
-    /** Log an unscheduled As-Needed (PRN) medication dose right now. */
     fun logPrnDose(med: Medication) {
         val now = System.currentTimeMillis()
         store.logDose(
@@ -243,7 +244,6 @@ class PillState(val ctx: Context) {
         reload()
     }
 
-    /** Shift one dose to a new time for today only. Returns false if the time passed. */
     fun shiftDoseToday(med: Medication, timeIndex: Int, newMinutes: Int): Boolean {
         val ok = AlarmScheduler.rescheduleDoseForToday(ctx, med.id, timeIndex, newMinutes)
         if (ok) {
@@ -264,7 +264,6 @@ class PillState(val ctx: Context) {
         return store.getAllOverridesForDate(todayStr)
     }
 
-    /** Set a new pill count after refilling; clears any refill alert. */
     fun refillMed(med: Medication, newCount: Int) {
         store.upsertMed(med.copy(pillsRemaining = newCount.coerceAtLeast(0)))
         NotificationHelper.cancelRefillAlert(ctx, med.id)
@@ -282,7 +281,6 @@ class PillState(val ctx: Context) {
         val input = ctx.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("Could not open the selected backup file.")
         input.use { store.restoreBackup(it) }
-        // Pending notifications belong to the old installation and cannot be restored.
         store.clearPending()
         NotificationHelper.syncChannel(ctx)
         AlarmScheduler.scheduleAll(ctx)
@@ -326,11 +324,30 @@ class PillState(val ctx: Context) {
         reload()
     }
 
+    fun alarmStyle(): AlarmStyle = store.getAlarmStyle()
+
+    fun setAlarmStyle(style: AlarmStyle) {
+        store.setAlarmStyle(style)
+        reload()
+    }
+
+    fun alarmAudioMode(): AlarmAudioMode = store.getAlarmAudioMode()
+
+    fun setAlarmAudioMode(mode: AlarmAudioMode) {
+        store.setAlarmAudioMode(mode)
+        reload()
+    }
+
     fun defaultSnoozeMinutes(): Int = store.getDefaultSnoozeMinutes()
 
     fun setDefaultSnoozeMinutes(minutes: Int) {
         store.setDefaultSnoozeMinutes(minutes)
         reload()
+    }
+
+    fun isBatteryOptimizationIgnored(): Boolean {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(ctx.packageName)
     }
 
     fun testNotification() {
@@ -341,6 +358,12 @@ class PillState(val ctx: Context) {
         val intent = Intent(ctx, AlarmActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(AlarmActivity.EXTRA_TEST_PREVIEW, true)
+        ctx.startActivity(intent)
+    }
+
+    fun openDueAlarmScreen() {
+        val intent = Intent(ctx, AlarmActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         ctx.startActivity(intent)
     }
 }
@@ -360,11 +383,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         NotificationHelper.ensureChannel(this)
 
-        // First launch: arm every active dose.
+        // Arm alarms on first launch or after any in-place app version upgrade.
         val prefs = getSharedPreferences("pillreminder", MODE_PRIVATE)
-        if (!prefs.getBoolean("alarms_bootstrapped_v1", false)) {
+        val currentVersionCode = try {
+            val pInfo = packageManager.getPackageInfo(packageName, 0)
+            if (Build.VERSION.SDK_INT >= 28) pInfo.longVersionCode else @Suppress("DEPRECATION") pInfo.versionCode.toLong()
+        } catch (_: Exception) {
+            0L
+        }
+        val lastVersionCode = prefs.getLong("last_version_code_v1", -1L)
+        if (!prefs.getBoolean("alarms_bootstrapped_v1", false) ||
+            (currentVersionCode > 0L && currentVersionCode != lastVersionCode)
+        ) {
             AlarmScheduler.scheduleAll(this)
-            prefs.edit().putBoolean("alarms_bootstrapped_v1", true).apply()
+            PillWidgetProvider.refreshAll(this)
+            prefs.edit()
+                .putBoolean("alarms_bootstrapped_v1", true)
+                .putLong("last_version_code_v1", currentVersionCode)
+                .apply()
         }
 
         setContent {
@@ -387,7 +423,6 @@ private fun PillApp(onRequestNotifPermission: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.TODAY) }
     var editorTarget by remember { mutableStateOf<Medication?>(null) }
 
-    // Reload on foreground resume and whenever a broadcast updates pending doses.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, ctx) {
         val obs = LifecycleEventObserver { _, e ->
@@ -629,10 +664,14 @@ private fun NotificationSettingsDialog(
     state: PillState,
     onDismiss: () -> Unit
 ) {
+    val ctx = LocalContext.current
     var vibrationOn by remember { mutableStateOf(state.vibrationEnabled()) }
     var fullScreenOn by remember { mutableStateOf(state.fullScreenAlertsEnabled()) }
+    var alarmStyle by remember { mutableStateOf(state.alarmStyle()) }
+    var audioMode by remember { mutableStateOf(state.alarmAudioMode()) }
     var snoozeMins by remember { mutableStateOf(state.defaultSnoozeMinutes()) }
     var soundName by remember { mutableStateOf(state.notifSoundName()) }
+    val batteryOk = remember { state.isBatteryOptimizationIgnored() }
 
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
@@ -698,6 +737,80 @@ private fun NotificationSettingsDialog(
                         }
                     )
                 }
+
+                if (fullScreenOn) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Full-screen alarm style", style = MaterialTheme.typography.titleSmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AlarmStyle.entries.forEach { st ->
+                                FilterChip(
+                                    selected = alarmStyle == st,
+                                    onClick = {
+                                        alarmStyle = st
+                                        state.setAlarmStyle(st)
+                                    },
+                                    label = { Text(st.label, fontSize = 11.sp, maxLines = 1) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text(
+                            alarmStyle.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PillPalette.TextSecondary
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Alarm sound behavior", style = MaterialTheme.typography.titleSmall)
+                        AlarmAudioMode.entries.forEach { mode ->
+                            val selected = audioMode == mode
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) PillPalette.TealPrimary.copy(alpha = 0.14f) else PillPalette.SurfaceDark,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) PillPalette.TealPrimary else PillPalette.BorderSubtle
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    audioMode = mode
+                                    state.setAlarmAudioMode(mode)
+                                }
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(
+                                        mode.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) PillPalette.TealPrimary else PillPalette.TextPrimary
+                                    )
+                                    Text(
+                                        mode.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PillPalette.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { state.testFullScreenAlarm() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Test alarm UI", fontSize = 12.sp) }
+                    OutlinedButton(
+                        onClick = { state.testNotification() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Test ring", fontSize = 12.sp) }
+                }
+
+                HorizontalDivider(color = PillPalette.BorderSubtle)
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Notification snooze button", style = MaterialTheme.typography.titleSmall)
@@ -771,21 +884,29 @@ private fun NotificationSettingsDialog(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { state.testFullScreenAlarm() },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Test alarm UI", fontSize = 12.sp) }
-                    OutlinedButton(
-                        onClick = { state.testNotification() },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Test ring", fontSize = 12.sp) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Battery optimization", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (batteryOk) "Unrestricted (recommended)" else "May delay alarms in sleep",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (batteryOk) PillPalette.EmeraldTaken else PillPalette.AmberDue
+                        )
+                    }
+                    TextButton(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }) {
+                        Text(if (batteryOk) "Open" else "Fix", color = PillPalette.TealPrimary)
+                    }
                 }
 
                 HorizontalDivider(color = PillPalette.BorderSubtle)
                 Text("Backup & restore", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Save a local JSON backup of all medications, pill counts, settings, and history.",
+                    "Export a JSON backup anytime to move devices or keep a copy. Normal app updates keep your data automatically.",
                     style = MaterialTheme.typography.bodySmall,
                     color = PillPalette.TextSecondary
                 )

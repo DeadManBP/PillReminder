@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build APK
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -32,12 +32,27 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build APK with release key when available
+        env:
+          PILL_SIGNING_PASSWORD: ${{ secrets.PILL_SIGNING_PASSWORD }}
+        run: |
+          VER_CODE=$(( $(date +%s) - 1700000000 ))
+          if [ -n "${PILL_SIGNING_PASSWORD:-}" ]; then
+            base64 -d signing/pill-release.keystore.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PILL_SIGNING_PASSWORD -out "$RUNNER_TEMP/pill.keystore"
+            test -s "$RUNNER_TEMP/pill.keystore"
+            export PILL_KEYSTORE_FILE="$RUNNER_TEMP/pill.keystore"
+            export PILL_KEYSTORE_PASSWORD="$PILL_SIGNING_PASSWORD"
+            export PILL_KEY_ALIAS="brockvillehub"
+            export PILL_KEY_PASSWORD="$PILL_SIGNING_PASSWORD"
+            gradle :app:assembleRelease -PpillVersionCode="$VER_CODE" -PpillVersionName="1.0.pr-${{ github.run_number }}"
+          else
+            gradle :app:assembleDebug -PpillVersionCode="$VER_CODE" -PpillVersionName="1.0.pr-${{ github.run_number }}"
+          fi
 
-      - name: Upload debug APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pill-reminder-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: pill-reminder-apk
+          path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+          retention-days: 7

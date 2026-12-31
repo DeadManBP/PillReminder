@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Warning
@@ -35,6 +36,9 @@ import ca.pillreminder.data.AdherenceCalculator
 import ca.pillreminder.data.DayAdherence
 import ca.pillreminder.data.DoseEvent
 import ca.pillreminder.data.DoseStatus
+import ca.pillreminder.data.MealInstruction
+import ca.pillreminder.data.PillColor
+import ca.pillreminder.data.PillShape
 import ca.pillreminder.data.PrnMedStatus
 import ca.pillreminder.data.ScheduledDoseItem
 import kotlinx.coroutines.delay
@@ -60,7 +64,17 @@ fun TodayScreen(
     val todayStart = remember(now) { AdherenceCalculator.startOfDayMillis(now) }
     val todayKey = remember(now) { AdherenceCalculator.dayKey(now) }
 
+    var lastObservedTodayStart by remember { mutableStateOf(todayStart) }
     var selectedDayStart by remember { mutableStateOf(todayStart) }
+
+    // Auto-advance to the new day across midnight if the user was viewing today.
+    LaunchedEffect(todayStart) {
+        if (selectedDayStart == lastObservedTodayStart && todayStart != lastObservedTodayStart) {
+            selectedDayStart = todayStart
+        }
+        lastObservedTodayStart = todayStart
+    }
+
     val selectedKey = remember(selectedDayStart) { AdherenceCalculator.dayKey(selectedDayStart) }
     val isToday = selectedKey == todayKey
     val isFuture = selectedKey > todayKey
@@ -109,6 +123,10 @@ fun TodayScreen(
         if (isToday) doses.filter { it.status == DoseStatus.DUE } else emptyList()
     }
 
+    val openItems = remember(doses, isToday) {
+        if (isToday) doses.filter { it.status == DoseStatus.OPEN } else emptyList()
+    }
+
     val timeGroups = remember(doses) {
         doses.groupBy { it.effectiveMinutes }.toList().sortedBy { it.first }
     }
@@ -119,7 +137,6 @@ fun TodayScreen(
     var prnSafetyConfirm by remember { mutableStateOf<PrnMedStatus?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Week calendar strip
         WeekStripHeader(
             selectedDayStart = selectedDayStart,
             todayStart = todayStart,
@@ -140,11 +157,7 @@ fun TodayScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    PillIcon(
-                        shape = ca.pillreminder.data.PillShape.CAPSULE,
-                        color = ca.pillreminder.data.PillColor.TEAL,
-                        size = 64.dp
-                    )
+                    PillIcon(shape = PillShape.CAPSULE, color = PillColor.TEAL, size = 64.dp)
                     Spacer(Modifier.height(14.dp))
                     Text(
                         "No active medications",
@@ -180,7 +193,6 @@ fun TodayScreen(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Daily progress ring hero card
             item(key = "hero-summary") {
                 DailySummaryCard(
                     selectedDayStart = selectedDayStart,
@@ -191,11 +203,11 @@ fun TodayScreen(
                 )
             }
 
-            // Urgent Due Now card when alarms are waiting
             if (dueNowItems.isNotEmpty()) {
                 item(key = "urgent-due") {
                     UrgentDueCard(
                         dueItems = dueNowItems,
+                        onOpenAlarm = { state.openDueAlarmScreen() },
                         onTakeAll = { state.takeAllDoses(dueNowItems) },
                         onSnoozeAll = { snoozeTargets = dueNowItems },
                         onSkipAll = {
@@ -205,9 +217,50 @@ fun TodayScreen(
                         }
                     )
                 }
+            } else if (openItems.size >= 2) {
+                item(key = "overdue-batch") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = PillPalette.AmberSurface.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, PillPalette.AmberDue.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${openItems.size} overdue doses waiting",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PillPalette.AmberDue
+                                )
+                                Text(
+                                    openItems.joinToString(", ") { it.med.name },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PillPalette.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                onClick = { state.takeAllDoses(openItems) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PillPalette.TealPrimary,
+                                    contentColor = Color(0xFF042F2E)
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Take all", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
             }
 
-            // Scheduled time-slot groups
             if (timeGroups.isEmpty() && (!isToday || prnList.isEmpty())) {
                 item(key = "empty-day") {
                     Surface(
@@ -252,7 +305,6 @@ fun TodayScreen(
                 }
             }
 
-            // As-Needed (PRN) section on today's view
             if (isToday && prnList.isNotEmpty()) {
                 item(key = "prn-header") {
                     Row(
@@ -597,6 +649,7 @@ private fun DailySummaryCard(
 @Composable
 private fun UrgentDueCard(
     dueItems: List<ScheduledDoseItem>,
+    onOpenAlarm: () -> Unit,
     onTakeAll: () -> Unit,
     onSnoozeAll: () -> Unit,
     onSkipAll: () -> Unit
@@ -630,6 +683,14 @@ private fun UrgentDueCard(
                         color = PillPalette.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onOpenAlarm, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Filled.OpenInFull,
+                        contentDescription = "Open alarm screen",
+                        tint = PillPalette.RoseAlert,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -706,7 +767,6 @@ private fun TimeSlotGroupCard(
         )
     ) {
         Column {
-            // Slot header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -773,6 +833,7 @@ private fun TimeSlotGroupCard(
                     item = item,
                     isToday = isToday,
                     isFuture = isFuture,
+                    now = now,
                     onTake = { onTake(item) },
                     onSnooze = { onSnooze(item) },
                     onSkip = { onSkip(item) },
@@ -789,6 +850,7 @@ private fun DoseRow(
     item: ScheduledDoseItem,
     isToday: Boolean,
     isFuture: Boolean,
+    now: Long,
     onTake: () -> Unit,
     onSnooze: () -> Unit,
     onSkip: () -> Unit,
@@ -831,10 +893,9 @@ private fun DoseRow(
                     )
                 }
 
-                // Meal instruction & low-stock badges
                 val showLowStock = med.pillsRemaining != null &&
                     (med.pillsRemaining == 0 || (med.refillThreshold != null && med.pillsRemaining <= med.refillThreshold))
-                if (med.mealInstruction != ca.pillreminder.data.MealInstruction.NONE || showLowStock) {
+                if (med.mealInstruction != MealInstruction.NONE || showLowStock) {
                     Spacer(Modifier.height(6.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -921,6 +982,7 @@ private fun DoseRow(
                 }
             }
             DoseStatus.OPEN -> {
+                val overdueMins = ((now - item.scheduledAt) / 60_000L).coerceAtLeast(1L)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -948,6 +1010,12 @@ private fun DoseRow(
                     TextButton(onClick = onSkip) {
                         Text("Skip", color = PillPalette.TextSecondary)
                     }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${formatIntervalLabel(overdueMins.toInt())} late",
+                        fontSize = 11.sp,
+                        color = PillPalette.AmberDue
+                    )
                 }
             }
             DoseStatus.UPCOMING -> {

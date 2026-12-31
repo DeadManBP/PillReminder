@@ -17,7 +17,7 @@ class MedStore(ctx: Context) {
 
     // ---------- Medications ----------
 
-    fun loadMeds(): List<Medication> {
+    fun loadMeds(): List<Medication> = synchronized(STORE_LOCK) {
         val out = mutableListOf<Medication>()
         val arr = JSONArray(prefs.getString(KEY_MEDS, "[]"))
         for (i in 0 until arr.length()) {
@@ -46,14 +46,15 @@ class MedStore(ctx: Context) {
                     isAsNeeded = o.optBoolean("isAsNeeded", false),
                     prnMinIntervalMinutes = if (o.isNull("prnMinIntervalMinutes")) null else o.optInt("prnMinIntervalMinutes"),
                     prnMaxDailyDoses = if (o.isNull("prnMaxDailyDoses")) null else o.optInt("prnMaxDailyDoses"),
-                    fullScreenAlarm = o.optBoolean("fullScreenAlarm", true)
+                    fullScreenAlarm = o.optBoolean("fullScreenAlarm", true),
+                    alarmStyleOverride = if (o.isNull("alarmStyleOverride")) null else AlarmStyle.fromNullableName(o.optString("alarmStyleOverride", ""))
                 )
             )
         }
-        return out
+        out
     }
 
-    fun saveMeds(meds: List<Medication>) {
+    fun saveMeds(meds: List<Medication>) = synchronized(STORE_LOCK) {
         val arr = JSONArray()
         for (m in meds) {
             val daysArr = JSONArray()
@@ -78,6 +79,7 @@ class MedStore(ctx: Context) {
             if (m.refillThreshold != null) jo.put("refillThreshold", m.refillThreshold) else jo.put("refillThreshold", JSONObject.NULL)
             if (m.prnMinIntervalMinutes != null) jo.put("prnMinIntervalMinutes", m.prnMinIntervalMinutes) else jo.put("prnMinIntervalMinutes", JSONObject.NULL)
             if (m.prnMaxDailyDoses != null) jo.put("prnMaxDailyDoses", m.prnMaxDailyDoses) else jo.put("prnMaxDailyDoses", JSONObject.NULL)
+            if (m.alarmStyleOverride != null) jo.put("alarmStyleOverride", m.alarmStyleOverride.name) else jo.put("alarmStyleOverride", JSONObject.NULL)
             arr.put(jo)
         }
         prefs.edit().putString(KEY_MEDS, arr.toString()).apply()
@@ -85,14 +87,14 @@ class MedStore(ctx: Context) {
 
     fun getMed(id: String): Medication? = loadMeds().find { it.id == id }
 
-    fun upsertMed(med: Medication) {
+    fun upsertMed(med: Medication) = synchronized(STORE_LOCK) {
         val meds = loadMeds().toMutableList()
         val i = meds.indexOfFirst { it.id == med.id }
         if (i >= 0) meds[i] = med else meds.add(med)
         saveMeds(meds)
     }
 
-    fun deleteMed(id: String) {
+    fun deleteMed(id: String) = synchronized(STORE_LOCK) {
         saveMeds(loadMeds().filterNot { it.id == id })
     }
 
@@ -100,27 +102,27 @@ class MedStore(ctx: Context) {
      * Decrement pill inventory after a dose is taken.
      * @return Pair(crossedLowThreshold, hitZero) for refill notifications.
      */
-    fun decrementPills(medId: String, amount: Int = 1): Pair<Boolean, Boolean> {
-        val med = getMed(medId) ?: return false to false
-        val old = med.pillsRemaining ?: return false to false
+    fun decrementPills(medId: String, amount: Int = 1): Pair<Boolean, Boolean> = synchronized(STORE_LOCK) {
+        val med = getMed(medId) ?: return@synchronized false to false
+        val old = med.pillsRemaining ?: return@synchronized false to false
         val new = (old - amount.coerceAtLeast(1)).coerceAtLeast(0)
         upsertMed(med.copy(pillsRemaining = new))
         val threshold = med.refillThreshold
         val crossedLow = threshold != null && old > threshold && new <= threshold
         val hitZero = old > 0 && new == 0
-        return crossedLow to hitZero
+        crossedLow to hitZero
     }
 
     /** Restore pill inventory if a logged TAKEN dose is undone. */
-    fun incrementPills(medId: String, amount: Int = 1) {
-        val med = getMed(medId) ?: return
-        val old = med.pillsRemaining ?: return
+    fun incrementPills(medId: String, amount: Int = 1) = synchronized(STORE_LOCK) {
+        val med = getMed(medId) ?: return@synchronized
+        val old = med.pillsRemaining ?: return@synchronized
         upsertMed(med.copy(pillsRemaining = old + amount.coerceAtLeast(1)))
     }
 
     // ---------- Dose log ----------
 
-    fun logDose(event: DoseEvent) {
+    fun logDose(event: DoseEvent) = synchronized(STORE_LOCK) {
         val arr = JSONArray(prefs.getString(KEY_LOG, "[]"))
         arr.put(
             JSONObject()
@@ -138,7 +140,7 @@ class MedStore(ctx: Context) {
         prefs.edit().putString(KEY_LOG, arr.toString()).apply()
     }
 
-    fun removeLogEvent(eventId: String): DoseEvent? {
+    fun removeLogEvent(eventId: String): DoseEvent? = synchronized(STORE_LOCK) {
         val arr = JSONArray(prefs.getString(KEY_LOG, "[]"))
         val kept = JSONArray()
         var removed: DoseEvent? = null
@@ -153,17 +155,17 @@ class MedStore(ctx: Context) {
         if (removed != null) {
             prefs.edit().putString(KEY_LOG, kept.toString()).apply()
         }
-        return removed
+        removed
     }
 
-    fun loadLog(limit: Int = MAX_LOG): List<DoseEvent> {
+    fun loadLog(limit: Int = MAX_LOG): List<DoseEvent> = synchronized(STORE_LOCK) {
         val out = mutableListOf<DoseEvent>()
         val arr = JSONArray(prefs.getString(KEY_LOG, "[]"))
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             out.add(parseEvent(o))
         }
-        return out.sortedByDescending { it.actedAt }.take(limit)
+        out.sortedByDescending { it.actedAt }.take(limit)
     }
 
     private fun parseEvent(o: JSONObject) = DoseEvent(
@@ -183,7 +185,7 @@ class MedStore(ctx: Context) {
 
     // ---------- Pending (unacknowledged / snoozed) doses ----------
 
-    fun getPendingList(): List<PendingDose> {
+    fun getPendingList(): List<PendingDose> = synchronized(STORE_LOCK) {
         val rawList = prefs.getString(KEY_PENDING_LIST, null)
         if (rawList != null) {
             val arr = JSONArray(rawList)
@@ -192,14 +194,13 @@ class MedStore(ctx: Context) {
                 val o = arr.optJSONObject(i) ?: continue
                 out.add(parsePending(o))
             }
-            return out
+            return@synchronized out
         }
-        // Migrate legacy single pending entry if present.
-        val legacyRaw = prefs.getString(KEY_PENDING, null) ?: return emptyList()
+        val legacyRaw = prefs.getString(KEY_PENDING, null) ?: return@synchronized emptyList()
         val legacy = parsePending(JSONObject(legacyRaw))
         savePendingList(listOf(legacy))
         prefs.edit().remove(KEY_PENDING).apply()
-        return listOf(legacy)
+        listOf(legacy)
     }
 
     private fun parsePending(o: JSONObject) = PendingDose(
@@ -228,17 +229,18 @@ class MedStore(ctx: Context) {
             .apply()
     }
 
-    fun findPending(medId: String, timeIndex: Int): PendingDose? =
+    fun findPending(medId: String, timeIndex: Int): PendingDose? = synchronized(STORE_LOCK) {
         getPendingList().find { it.medId == medId && it.timeIndex == timeIndex }
+    }
 
-    fun upsertPending(p: PendingDose) {
+    fun upsertPending(p: PendingDose) = synchronized(STORE_LOCK) {
         val list = getPendingList().toMutableList()
         val idx = list.indexOfFirst { it.medId == p.medId && it.timeIndex == p.timeIndex }
         if (idx >= 0) list[idx] = p else list.add(p)
         savePendingList(list)
     }
 
-    fun removePending(medId: String, timeIndex: Int) {
+    fun removePending(medId: String, timeIndex: Int) = synchronized(STORE_LOCK) {
         val current = getPendingList()
         val filtered = current.filterNot { it.medId == medId && it.timeIndex == timeIndex }
         if (filtered.size != current.size) {
@@ -246,7 +248,7 @@ class MedStore(ctx: Context) {
         }
     }
 
-    fun removeAllPendingForMed(medId: String) {
+    fun removeAllPendingForMed(medId: String) = synchronized(STORE_LOCK) {
         val current = getPendingList()
         val filtered = current.filterNot { it.medId == medId }
         if (filtered.size != current.size) {
@@ -258,25 +260,24 @@ class MedStore(ctx: Context) {
 
     fun setPending(p: PendingDose) = upsertPending(p)
 
-    fun clearPending() {
+    fun clearPending() = synchronized(STORE_LOCK) {
         prefs.edit().remove(KEY_PENDING).remove(KEY_PENDING_LIST).apply()
     }
 
     // ---------- One-time daily dose overrides ----------
 
-    /** Key: "medId#timeIndex#yyyy-MM-dd" -> minutes since midnight. */
     private fun overrideKey(medId: String, timeIndex: Int, dateStr: String) =
         "$medId#$timeIndex#$dateStr"
 
-    fun getDoseOverride(medId: String, timeIndex: Int, dateStr: String): Int? {
-        val raw = prefs.getString(KEY_OVERRIDES, null) ?: return null
+    fun getDoseOverride(medId: String, timeIndex: Int, dateStr: String): Int? = synchronized(STORE_LOCK) {
+        val raw = prefs.getString(KEY_OVERRIDES, null) ?: return@synchronized null
         val o = JSONObject(raw)
         val k = overrideKey(medId, timeIndex, dateStr)
-        return if (o.has(k)) o.optInt(k) else null
+        if (o.has(k)) o.optInt(k) else null
     }
 
-    fun getAllOverridesForDate(dateStr: String): Map<Pair<String, Int>, Int> {
-        val raw = prefs.getString(KEY_OVERRIDES, null) ?: return emptyMap()
+    fun getAllOverridesForDate(dateStr: String): Map<Pair<String, Int>, Int> = synchronized(STORE_LOCK) {
+        val raw = prefs.getString(KEY_OVERRIDES, null) ?: return@synchronized emptyMap()
         val o = JSONObject(raw)
         val out = mutableMapOf<Pair<String, Int>, Int>()
         val keys = o.keys()
@@ -288,13 +289,12 @@ class MedStore(ctx: Context) {
                 out[parts[0] to idx] = o.optInt(k)
             }
         }
-        return out
+        out
     }
 
-    fun setDoseOverride(medId: String, timeIndex: Int, dateStr: String, minutes: Int) {
+    fun setDoseOverride(medId: String, timeIndex: Int, dateStr: String, minutes: Int) = synchronized(STORE_LOCK) {
         val raw = prefs.getString(KEY_OVERRIDES, null)
         val o = if (raw != null) JSONObject(raw) else JSONObject()
-        // Purge overrides for past dates to keep the store small.
         val keys = o.keys()
         val toRemove = mutableListOf<String>()
         while (keys.hasNext()) {
@@ -307,8 +307,8 @@ class MedStore(ctx: Context) {
         prefs.edit().putString(KEY_OVERRIDES, o.toString()).apply()
     }
 
-    fun clearDoseOverride(medId: String, timeIndex: Int, dateStr: String) {
-        val raw = prefs.getString(KEY_OVERRIDES, null) ?: return
+    fun clearDoseOverride(medId: String, timeIndex: Int, dateStr: String) = synchronized(STORE_LOCK) {
+        val raw = prefs.getString(KEY_OVERRIDES, null) ?: return@synchronized
         val o = JSONObject(raw)
         o.remove(overrideKey(medId, timeIndex, dateStr))
         prefs.edit().putString(KEY_OVERRIDES, o.toString()).apply()
@@ -316,7 +316,6 @@ class MedStore(ctx: Context) {
 
     // ---------- Notification & alarm settings ----------
 
-    /** Custom notification sound URI string; null = system default alarm sound. */
     fun getNotifSoundUri(): String? = prefs.getString(KEY_SOUND, null)
 
     fun setNotifSoundUri(uri: String?) {
@@ -335,13 +334,26 @@ class MedStore(ctx: Context) {
         prefs.edit().putBoolean(KEY_FULLSCREEN_ALERTS, enabled).apply()
     }
 
+    fun getAlarmStyle(): AlarmStyle =
+        AlarmStyle.fromName(prefs.getString(KEY_ALARM_STYLE, AlarmStyle.CALM_PULSE.name))
+
+    fun setAlarmStyle(style: AlarmStyle) {
+        prefs.edit().putString(KEY_ALARM_STYLE, style.name).apply()
+    }
+
+    fun getAlarmAudioMode(): AlarmAudioMode =
+        AlarmAudioMode.fromName(prefs.getString(KEY_ALARM_AUDIO_MODE, AlarmAudioMode.CONTINUOUS_RING.name))
+
+    fun setAlarmAudioMode(mode: AlarmAudioMode) {
+        prefs.edit().putString(KEY_ALARM_AUDIO_MODE, mode.name).apply()
+    }
+
     fun getDefaultSnoozeMinutes(): Int = prefs.getInt(KEY_DEFAULT_SNOOZE_MIN, 10).coerceIn(1, 120)
 
     fun setDefaultSnoozeMinutes(minutes: Int) {
         prefs.edit().putInt(KEY_DEFAULT_SNOOZE_MIN, minutes.coerceIn(1, 120)).apply()
     }
 
-    /** Hash of the channel config; used to detect when the channel must be recreated. */
     fun getChannelConfigHash(): String? = prefs.getString(KEY_CHANNEL_HASH, null)
 
     fun setChannelConfigHash(hash: String) {
@@ -350,8 +362,7 @@ class MedStore(ctx: Context) {
 
     // ---------- Backup and restore ----------
 
-    /** Write a versioned JSON backup containing all app preferences. */
-    fun writeBackup(output: OutputStream) {
+    fun writeBackup(output: OutputStream) = synchronized(STORE_LOCK) {
         val values = JSONObject()
         prefs.all.forEach { (key, value) ->
             val entry = JSONObject()
@@ -381,11 +392,7 @@ class MedStore(ctx: Context) {
         output.flush()
     }
 
-    /**
-     * Replace app preferences from a validated backup.
-     * Existing data is not touched unless the backup format and core data are valid.
-     */
-    fun restoreBackup(input: InputStream) {
+    fun restoreBackup(input: InputStream) = synchronized(STORE_LOCK) {
         val root = JSONObject(input.bufferedReader(Charsets.UTF_8).use { it.readText() })
         require(root.optString("format") == BACKUP_FORMAT) {
             "This file is not a Pill Reminder backup."
@@ -433,6 +440,7 @@ class MedStore(ctx: Context) {
     }
 
     companion object {
+        private val STORE_LOCK = Any()
         private const val KEY_MEDS = "meds_v1"
         private const val KEY_LOG = "log_v1"
         private const val KEY_PENDING = "pending_v1"
@@ -441,6 +449,8 @@ class MedStore(ctx: Context) {
         private const val KEY_SOUND = "notif_sound_v1"
         private const val KEY_VIBRATION = "notif_vibration_v1"
         private const val KEY_FULLSCREEN_ALERTS = "fullscreen_alerts_v1"
+        private const val KEY_ALARM_STYLE = "alarm_style_v1"
+        private const val KEY_ALARM_AUDIO_MODE = "alarm_audio_mode_v1"
         private const val KEY_DEFAULT_SNOOZE_MIN = "default_snooze_min_v1"
         private const val KEY_CHANNEL_HASH = "notif_channel_hash_v1"
         private const val MAX_LOG = 2000

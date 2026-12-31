@@ -49,6 +49,34 @@ enum class MealInstruction(val label: String, val shortLabel: String) {
     }
 }
 
+/** Visual presentation styles available for the full-screen alarm screen. */
+enum class AlarmStyle(val label: String, val description: String) {
+    CALM_PULSE("Calm Pulse", "Dark obsidian screen with a smooth breathing teal glow"),
+    ANGRY_PILL("Urgent (Pillo)", "Escalating amber-to-crimson pulse with nagging reminder cues"),
+    LARGE_PRINT("Large Print", "Oversized text and extra-tall buttons for quick half-asleep taps");
+
+    companion object {
+        fun fromName(raw: String?): AlarmStyle =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: CALM_PULSE
+
+        fun fromNullableName(raw: String?): AlarmStyle? =
+            if (raw.isNullOrBlank()) null
+            else entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+    }
+}
+
+/** Audio behavior while the full-screen alarm screen is open. */
+enum class AlarmAudioMode(val label: String, val description: String) {
+    CONTINUOUS_RING("Continuous ring", "Loops alarm tone on Alarm volume until muted or handled"),
+    SINGLE_CHIME("Single ring", "Rings once when triggered, then stays quiet on screen"),
+    VISUAL_VIBRATE("Visual & vibrate only", "Silent screen alert with optional vibration");
+
+    companion object {
+        fun fromName(raw: String?): AlarmAudioMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: CONTINUOUS_RING
+    }
+}
+
 /** One medication with scheduled daily times or as-needed (PRN) tracking. */
 data class Medication(
     val id: String = UUID.randomUUID().toString(),
@@ -75,8 +103,10 @@ data class Medication(
     val prnMinIntervalMinutes: Int? = null,
     /** Optional max doses per calendar day for PRN medications. */
     val prnMaxDailyDoses: Int? = null,
-    /** Whether alarms for this med open the full-screen Pillo-style alarm screen. */
-    val fullScreenAlarm: Boolean = true
+    /** Whether alarms for this med open the full-screen alarm screen. */
+    val fullScreenAlarm: Boolean = true,
+    /** Optional per-medication full-screen alarm style override (null = use app default). */
+    val alarmStyleOverride: AlarmStyle? = null
 ) {
     /** Approximate days of supply left based on weekly scheduled dose count, or null if N/A. */
     fun estimatedDaysRemaining(): Int? {

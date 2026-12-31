@@ -36,6 +36,8 @@ android {
             }
         }
         release {
+            isMinifyEnabled = false
+            isShrinkResources = false
             if (!System.getenv("PILL_KEYSTORE_FILE").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("pill")
             }
