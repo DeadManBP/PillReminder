@@ -12,7 +12,10 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -380,6 +383,10 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         NotificationHelper.ensureChannel(this)
 
@@ -479,155 +486,157 @@ private fun PillApp(onRequestNotifPermission: () -> Unit) {
         )
     }
 
-    Scaffold(
-        containerColor = PillPalette.BgObsidian,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        PillIcon(shape = PillShape.CAPSULE, color = PillColor.TEAL, size = 32.dp)
-                        Text(
-                            "Pill Reminder",
-                            fontWeight = FontWeight.Bold,
-                            color = PillPalette.TextPrimary
-                        )
-                    }
-                },
-                actions = {
-                    if (streakDays > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = PillPalette.EmeraldTaken.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, PillPalette.EmeraldTaken.copy(alpha = 0.3f)),
-                            modifier = Modifier.padding(end = 4.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = PillPalette.BgObsidian,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            PillIcon(shape = PillShape.CAPSULE, color = PillColor.TEAL, size = 32.dp)
+                            Text(
+                                "Pill Reminder",
+                                fontWeight = FontWeight.Bold,
+                                color = PillPalette.TextPrimary
+                            )
+                        }
+                    },
+                    actions = {
+                        if (streakDays > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = PillPalette.EmeraldTaken.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, PillPalette.EmeraldTaken.copy(alpha = 0.3f)),
+                                modifier = Modifier.padding(end = 4.dp)
                             ) {
-                                Icon(
-                                    Icons.Filled.LocalFireDepartment,
-                                    contentDescription = "Adherence streak",
-                                    tint = PillPalette.EmeraldTaken,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    "${streakDays}d",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PillPalette.EmeraldTaken
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.LocalFireDepartment,
+                                        contentDescription = "Adherence streak",
+                                        tint = PillPalette.EmeraldTaken,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        "${streakDays}d",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PillPalette.EmeraldTaken
+                                    )
+                                }
                             }
                         }
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(
-                            Icons.Filled.Settings,
-                            contentDescription = "Settings",
-                            tint = PillPalette.TextSecondary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = PillPalette.SurfaceDark
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = "Settings",
+                                tint = PillPalette.TextSecondary
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = PillPalette.SurfaceDark
+                    )
                 )
+            },
+            bottomBar = {
+                Column {
+                    HorizontalDivider(color = PillPalette.BorderSubtle, thickness = 1.dp)
+                    NavigationBar(containerColor = PillPalette.SurfaceDark) {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                icon = { Icon(t.icon, contentDescription = t.label) },
+                                label = { Text(t.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = PillPalette.TealPrimary,
+                                    selectedTextColor = PillPalette.TealPrimary,
+                                    indicatorColor = PillPalette.TealPrimary.copy(alpha = 0.14f),
+                                    unselectedIconColor = PillPalette.TextMuted,
+                                    unselectedTextColor = PillPalette.TextMuted
+                                )
+                            )
+                        }
+                    }
+                }
+            },
+            floatingActionButton = {
+                if (tab == Tab.MEDS && editorTarget == null && !showSettings) {
+                    FloatingActionButton(
+                        onClick = openNewMedEditor,
+                        containerColor = PillPalette.TealPrimary,
+                        contentColor = Color(0xFF042F2E)
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add medication")
+                    }
+                }
+            }
+        ) { pad ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(pad)
+            ) {
+                if (!exactOk) {
+                    PermissionWarningBanner(
+                        message = "Exact alarms are off — dose reminders may arrive late.",
+                        buttonLabel = "Allow exact alarms",
+                        onClick = {
+                            ctx.startActivity(
+                                Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:${ctx.packageName}")
+                                )
+                            )
+                        }
+                    )
+                }
+                if (!fullScreenOk && state.fullScreenAlertsEnabled() && Build.VERSION.SDK_INT >= 34) {
+                    PermissionWarningBanner(
+                        message = "Full-screen alarms are blocked by Android settings.",
+                        buttonLabel = "Allow full-screen alarms",
+                        onClick = {
+                            ctx.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    Uri.parse("package:${ctx.packageName}")
+                                )
+                            )
+                        }
+                    )
+                }
+                when (tab) {
+                    Tab.TODAY -> TodayScreen(state = state, onAddMed = openNewMedEditor)
+                    Tab.MEDS -> MedsScreen(state = state, onEdit = { editorTarget = it }, onAddMed = openNewMedEditor)
+                    Tab.HISTORY -> HistoryScreen(state = state)
+                }
+            }
+        }
+
+        if (showSettings) {
+            NotificationSettingsDialog(
+                state = state,
+                onDismiss = { showSettings = false }
             )
-        },
-        bottomBar = {
-            Column {
-                HorizontalDivider(color = PillPalette.BorderSubtle, thickness = 1.dp)
-                NavigationBar(containerColor = PillPalette.SurfaceDark) {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, contentDescription = t.label) },
-                            label = { Text(t.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = PillPalette.TealPrimary,
-                                selectedTextColor = PillPalette.TealPrimary,
-                                indicatorColor = PillPalette.TealPrimary.copy(alpha = 0.14f),
-                                unselectedIconColor = PillPalette.TextMuted,
-                                unselectedTextColor = PillPalette.TextMuted
-                            )
-                        )
-                    }
-                }
-            }
-        },
-        floatingActionButton = {
-            if (tab == Tab.MEDS) {
-                FloatingActionButton(
-                    onClick = openNewMedEditor,
-                    containerColor = PillPalette.TealPrimary,
-                    contentColor = Color(0xFF042F2E)
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add medication")
-                }
-            }
         }
-    ) { pad ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(pad)
-        ) {
-            if (!exactOk) {
-                PermissionWarningBanner(
-                    message = "Exact alarms are off — dose reminders may arrive late.",
-                    buttonLabel = "Allow exact alarms",
-                    onClick = {
-                        ctx.startActivity(
-                            Intent(
-                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                Uri.parse("package:${ctx.packageName}")
-                            )
-                        )
-                    }
-                )
-            }
-            if (!fullScreenOk && state.fullScreenAlertsEnabled() && Build.VERSION.SDK_INT >= 34) {
-                PermissionWarningBanner(
-                    message = "Full-screen alarms are blocked by Android settings.",
-                    buttonLabel = "Allow full-screen alarms",
-                    onClick = {
-                        ctx.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                                Uri.parse("package:${ctx.packageName}")
-                            )
-                        )
-                    }
-                )
-            }
-            when (tab) {
-                Tab.TODAY -> TodayScreen(state = state, onAddMed = openNewMedEditor)
-                Tab.MEDS -> MedsScreen(state = state, onEdit = { editorTarget = it }, onAddMed = openNewMedEditor)
-                Tab.HISTORY -> HistoryScreen(state = state)
-            }
+
+        editorTarget?.let { med ->
+            MedEditorDialog(
+                initial = med,
+                onDismiss = { editorTarget = null },
+                onSave = {
+                    state.saveMed(it)
+                    editorTarget = null
+                }
+            )
         }
-    }
-
-    editorTarget?.let { med ->
-        MedEditorDialog(
-            initial = med,
-            onDismiss = { editorTarget = null },
-            onSave = {
-                state.saveMed(it)
-                editorTarget = null
-            }
-        )
-    }
-
-    if (showSettings) {
-        NotificationSettingsDialog(
-            state = state,
-            onDismiss = { showSettings = false }
-        )
     }
 }
 
@@ -659,6 +668,7 @@ private fun PermissionWarningBanner(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationSettingsDialog(
     state: PillState,
@@ -708,238 +718,286 @@ private fun NotificationSettingsDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = PillPalette.CardDark,
-        title = { Text("Alarm & backup settings") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Full-screen pill alarm", style = MaterialTheme.typography.titleSmall)
+    BackHandler(onBack = onDismiss)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = PillPalette.BgObsidian,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = {
                         Text(
-                            "Show persistent alarm screen over lock screen",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PillPalette.TextSecondary
+                            "Alarm & backup settings",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = PillPalette.TextPrimary
                         )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = PillPalette.SurfaceDark
+                    )
+                )
+                HorizontalDivider(color = PillPalette.BorderSubtle, thickness = 1.dp)
+            }
+        },
+        bottomBar = {
+            Surface(color = PillPalette.SurfaceDark) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.union(WindowInsets.ime)
+                                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
+                ) {
+                    HorizontalDivider(color = PillPalette.BorderSubtle, thickness = 1.dp)
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PillPalette.TealPrimary,
+                            contentColor = Color(0xFF042F2E)
+                        )
+                    ) {
+                        Text("Done", fontWeight = FontWeight.Bold)
                     }
-                    Switch(
-                        checked = fullScreenOn,
-                        onCheckedChange = {
-                            fullScreenOn = it
-                            state.setFullScreenAlertsEnabled(it)
-                        }
+                }
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Full-screen pill alarm", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Show persistent alarm screen over lock screen",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PillPalette.TextSecondary
                     )
                 }
-
-                if (fullScreenOn) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Full-screen alarm style", style = MaterialTheme.typography.titleSmall)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            AlarmStyle.entries.forEach { st ->
-                                FilterChip(
-                                    selected = alarmStyle == st,
-                                    onClick = {
-                                        alarmStyle = st
-                                        state.setAlarmStyle(st)
-                                    },
-                                    label = { Text(st.label, fontSize = 11.sp, maxLines = 1) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        Text(
-                            alarmStyle.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PillPalette.TextSecondary
-                        )
+                Switch(
+                    checked = fullScreenOn,
+                    onCheckedChange = {
+                        fullScreenOn = it
+                        state.setFullScreenAlertsEnabled(it)
                     }
+                )
+            }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Alarm sound behavior", style = MaterialTheme.typography.titleSmall)
-                        AlarmAudioMode.entries.forEach { mode ->
-                            val selected = audioMode == mode
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) PillPalette.TealPrimary.copy(alpha = 0.14f) else PillPalette.SurfaceDark,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) PillPalette.TealPrimary else PillPalette.BorderSubtle
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    audioMode = mode
-                                    state.setAlarmAudioMode(mode)
-                                }
-                            ) {
-                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                    Text(
-                                        mode.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) PillPalette.TealPrimary else PillPalette.TextPrimary
-                                    )
-                                    Text(
-                                        mode.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = PillPalette.TextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { state.testFullScreenAlarm() },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Test alarm UI", fontSize = 12.sp) }
-                    OutlinedButton(
-                        onClick = { state.testNotification() },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Test ring", fontSize = 12.sp) }
-                }
-
-                HorizontalDivider(color = PillPalette.BorderSubtle)
-
+            if (fullScreenOn) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Notification snooze button", style = MaterialTheme.typography.titleSmall)
+                    Text("Full-screen alarm style", style = MaterialTheme.typography.titleSmall)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(5, 10, 15, 30).forEach { mins ->
+                        AlarmStyle.entries.forEach { st ->
                             FilterChip(
-                                selected = snoozeMins == mins,
+                                selected = alarmStyle == st,
                                 onClick = {
-                                    snoozeMins = mins
-                                    state.setDefaultSnoozeMinutes(mins)
+                                    alarmStyle = st
+                                    state.setAlarmStyle(st)
                                 },
-                                label = { Text("${mins}m") },
+                                label = { Text(st.label, fontSize = 11.sp, maxLines = 1) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Alarm sound", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            soundName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PillPalette.TextSecondary
-                        )
-                    }
-                    TextButton(onClick = {
-                        val intent = Intent(
-                            android.media.RingtoneManager.ACTION_RINGTONE_PICKER
-                        ).apply {
-                            putExtra(
-                                android.media.RingtoneManager.EXTRA_RINGTONE_TYPE,
-                                android.media.RingtoneManager.TYPE_ALARM
-                            )
-                            putExtra(
-                                android.media.RingtoneManager.EXTRA_RINGTONE_TITLE,
-                                "Choose alarm sound"
-                            )
-                            val current = state.notifSoundUri()?.let { Uri.parse(it) }
-                            putExtra(
-                                android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-                                current
-                            )
-                            putExtra(
-                                android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,
-                                false
-                            )
-                        }
-                        pickerLauncher.launch(intent)
-                    }) { Text("Change", color = PillPalette.TealPrimary) }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Vibration", modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = vibrationOn,
-                        onCheckedChange = {
-                            vibrationOn = it
-                            state.setVibrationEnabled(it)
-                        }
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Battery optimization", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            if (batteryOk) "Unrestricted (recommended)" else "May delay alarms in sleep",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (batteryOk) PillPalette.EmeraldTaken else PillPalette.AmberDue
-                        )
-                    }
-                    TextButton(onClick = {
-                        ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                    }) {
-                        Text(if (batteryOk) "Open" else "Fix", color = PillPalette.TealPrimary)
-                    }
-                }
-
-                HorizontalDivider(color = PillPalette.BorderSubtle)
-                Text("Backup & restore", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Export a JSON backup anytime to move devices or keep a copy. Normal app updates keep your data automatically.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PillPalette.TextSecondary
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            exportBackupLauncher.launch("PillReminder-backup.json")
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Export") }
-                    OutlinedButton(
-                        onClick = {
-                            importBackupLauncher.launch(arrayOf("application/json", "text/plain"))
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Restore") }
-                }
-                backupMessage?.let {
                     Text(
-                        it,
+                        alarmStyle.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (it.startsWith("Backup failed") || it.startsWith("Restore failed"))
-                            PillPalette.RoseAlert
-                        else
-                            PillPalette.EmeraldTaken
+                        color = PillPalette.TextSecondary
                     )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Alarm sound behavior", style = MaterialTheme.typography.titleSmall)
+                    AlarmAudioMode.entries.forEach { mode ->
+                        val selected = audioMode == mode
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) PillPalette.TealPrimary.copy(alpha = 0.14f) else PillPalette.SurfaceDark,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) PillPalette.TealPrimary else PillPalette.BorderSubtle
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                audioMode = mode
+                                state.setAlarmAudioMode(mode)
+                            }
+                        ) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Text(
+                                    mode.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) PillPalette.TealPrimary else PillPalette.TextPrimary
+                                )
+                                Text(
+                                    mode.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PillPalette.TextSecondary
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done", color = PillPalette.TealPrimary) }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { state.testFullScreenAlarm() },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Test alarm UI", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = { state.testNotification() },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Test ring", fontSize = 12.sp) }
+            }
+
+            HorizontalDivider(color = PillPalette.BorderSubtle)
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Notification snooze button", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(5, 10, 15, 30).forEach { mins ->
+                        FilterChip(
+                            selected = snoozeMins == mins,
+                            onClick = {
+                                snoozeMins = mins
+                                state.setDefaultSnoozeMinutes(mins)
+                            },
+                            label = { Text("${mins}m") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Alarm sound", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        soundName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PillPalette.TextSecondary
+                    )
+                }
+                TextButton(onClick = {
+                    val intent = Intent(
+                        android.media.RingtoneManager.ACTION_RINGTONE_PICKER
+                    ).apply {
+                        putExtra(
+                            android.media.RingtoneManager.EXTRA_RINGTONE_TYPE,
+                            android.media.RingtoneManager.TYPE_ALARM
+                        )
+                        putExtra(
+                            android.media.RingtoneManager.EXTRA_RINGTONE_TITLE,
+                            "Choose alarm sound"
+                        )
+                        val current = state.notifSoundUri()?.let { Uri.parse(it) }
+                        putExtra(
+                            android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                            current
+                        )
+                        putExtra(
+                            android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,
+                            false
+                        )
+                    }
+                    pickerLauncher.launch(intent)
+                }) { Text("Change", color = PillPalette.TealPrimary) }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Vibration", modifier = Modifier.weight(1f))
+                Switch(
+                    checked = vibrationOn,
+                    onCheckedChange = {
+                        vibrationOn = it
+                        state.setVibrationEnabled(it)
+                    }
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Battery optimization", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (batteryOk) "Unrestricted (recommended)" else "May delay alarms in sleep",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (batteryOk) PillPalette.EmeraldTaken else PillPalette.AmberDue
+                    )
+                }
+                TextButton(onClick = {
+                    ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }) {
+                    Text(if (batteryOk) "Open" else "Fix", color = PillPalette.TealPrimary)
+                }
+            }
+
+            HorizontalDivider(color = PillPalette.BorderSubtle)
+            Text("Backup & restore", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Export a JSON backup anytime to move devices or keep a copy. Normal app updates keep your data automatically.",
+                style = MaterialTheme.typography.bodySmall,
+                color = PillPalette.TextSecondary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        exportBackupLauncher.launch("PillReminder-backup.json")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Export") }
+                OutlinedButton(
+                    onClick = {
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain"))
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Restore") }
+            }
+            backupMessage?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (it.startsWith("Backup failed") || it.startsWith("Restore failed"))
+                        PillPalette.RoseAlert
+                    else
+                        PillPalette.EmeraldTaken
+                )
+            }
         }
-    )
+    }
 
     restoreUri?.let { uri ->
         AlertDialog(
